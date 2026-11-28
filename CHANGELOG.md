@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `ModelTier` (name + rule) and `AgentCatalogSnapshot.tiers`: an agent whose `criteria` is `@name` (`tier_of`) runs under its
+  workspace's tier of that name, so one rule moves every agent pointing to it; a catalog naming a tier it does not carry is refused.
 - `UsageWindowName` gains `weekly_fable`, `weekly_opus`, `weekly_sonnet` (`POOL_WINDOWS`, `UsageWindow.family`): a model family's own weekly pool as a window
   beside the account's week; `SubscriptionLimits` never caps it as the week, `UsageWindow.nearest` never picks it.
 - `AgentRevision.relations` (`AgentRelation`: caller role or `*`, callers one / many, callees one / per_project / many,

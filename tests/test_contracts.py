@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 from typing import get_args
 
-from galaius_core import ModelRelation, RelationCriterion, MACHINE_AGENT_REQUESTS, PROJECTS_ROOT, AgentCompactRequest, ContextGauge, TranscriptItem, MachineAgentAnswer, WorkspacePrepareRequest, WorkspaceSpec, AgentMedia, media_key, media_paths, GitRemote, MachineAgentSettings, MachineAgentSettingsChange, ModelChoice, ModelImplementation, ModelTask, format_criteria, model_task_ports, parse_criteria, AGENT_IMAGE_BYTES, AGENT_IMAGES_MAX, AgentMessageSpec, AgentSendRequest, EarlierMessage, FailedMessage, MEDIA_KEY, MACHINE_AGENT_MEDIA, KEPT_FILE_MAX
+from galaius_core import ModelRelation, ModelTier, tier_of, RelationCriterion, MACHINE_AGENT_REQUESTS, PROJECTS_ROOT, AgentCompactRequest, ContextGauge, TranscriptItem, MachineAgentAnswer, WorkspacePrepareRequest, WorkspaceSpec, AgentMedia, media_key, media_paths, GitRemote, MachineAgentSettings, MachineAgentSettingsChange, ModelChoice, ModelImplementation, ModelTask, format_criteria, model_task_ports, parse_criteria, AGENT_IMAGE_BYTES, AGENT_IMAGES_MAX, AgentMessageSpec, AgentSendRequest, EarlierMessage, FailedMessage, MEDIA_KEY, MACHINE_AGENT_MEDIA, KEPT_FILE_MAX
 from pydantic import ValidationError
 from galaius_core.identity.sealing import SecretsSeal
 from galaius_core.wire import fitted, internals, internals_from, readable
@@ -124,6 +124,20 @@ def test_agent_catalog_is_complete_verifiable_and_rejects_broken_reporting() -> 
     assert AgentCatalogSnapshot.model_validate_json(off.model_dump_json()) == off
     with pytest.raises(ValidationError):
         AgentCatalogSnapshot.create((lead, child), (prompt,), programs_off=("no-such-program",))
+    # Owner 2026-11-29 « set the criterias to be correct once and for all »: an agent points to a tier of its workspace
+    # (`@name`), which the catalog carries; none leaves the cursor as it was, and a tier it does not carry is refused.
+    critical = ModelTier(name="critical", criteria="aa.intelligence >= 93% and provider ~ claude")
+    worn = child.model_copy(update={"criteria": "@critical"})
+    tiered = AgentCatalogSnapshot.create((lead, worn), (prompt,), tiers=(critical,))
+    assert tier_of(worn.criteria) == "critical" and tier_of("aa.intelligence") is None and tier_of(None) is None
+    assert tiered.tiers == (critical,) and AgentCatalogSnapshot.model_validate_json(tiered.model_dump_json()) == tiered
+    assert "tiers" not in snapshot.model_dump(mode="json")
+    with pytest.raises(ValidationError, match="tier it does not carry"):
+        AgentCatalogSnapshot.create((lead, worn), (prompt,))
+    with pytest.raises(ValidationError, match="once each"):
+        AgentCatalogSnapshot.create((lead, child), (prompt,), tiers=(critical, critical))
+    with pytest.raises(ValidationError, match="points to no other tier"):
+        ModelTier(name="loop", criteria="@critical")
     rooted = AgentCatalogSnapshot.create((lead, child), (prompt,),
         AgentRevisionRef(id=lead.id, revision=lead.revision), (reference,))
     assert rooted.cursor != snapshot.cursor

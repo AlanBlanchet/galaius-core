@@ -1625,6 +1625,29 @@ class AgentGraphUpdate(WireRequest):
         return self
 
 
+#: What an agent's `criteria` starts with to point to a tier of its workspace (`ModelTier`) instead of writing a rule.
+TIER_SIGIL = "@"
+
+
+def tier_of(criteria: str | None) -> str | None:
+    """The tier `criteria` points to (`@name` -> `name`), None for a rule written out or no rule."""
+    return criteria[len(TIER_SIGIL):] if criteria and criteria.startswith(TIER_SIGIL) else None
+
+
+class ModelTier(WireModel):
+    """A model rule of the workspace written once under a name: every agent whose `criteria` is `@name` runs under it, so a
+    change of its rule moves them all (owner 2026-11-29 « set the criterias to be correct once and for all »)."""
+
+    name: str = Field(pattern=r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", max_length=40)
+    criteria: str = Field(min_length=1, max_length=2048)
+
+    @model_validator(mode="after")
+    def written_out(self) -> Self:
+        if tier_of(self.criteria) is not None:
+            raise ValueError("a tier's rule is written out: it points to no other tier")
+        return self
+
+
 class AgentCatalogSnapshot(WireModel):
     """Complete server records and pinned instruction content for rebuildable clients."""
 
@@ -1636,6 +1659,9 @@ class AgentCatalogSnapshot(WireModel):
     #: rules should be online, not local ! ». A program not named runs agents wherever it is signed in. Left out of a
     #: dump when empty, so a catalog nobody switched anything off in keeps its cursor.
     programs_off: tuple[AgentProvider, ...] = ()
+    #: The workspace's tiers (`ModelTier`), by name: what an agent's `@name` criteria runs under. Left out of a dump when
+    #: empty, so a catalog without one keeps its cursor.
+    tiers: tuple[ModelTier, ...] = ()
     cursor: str = Field(pattern=r"^[0-9a-f]{64}$")
 
     @model_serializer(mode="wrap")
@@ -1652,12 +1678,13 @@ class AgentCatalogSnapshot(WireModel):
     @classmethod
     def create(cls, agents: tuple[AgentRevision, ...], paradigms: tuple[PromptRevision, ...],
                root_agent: AgentRevisionRef | None = None,
-               prompt_heads: tuple[PromptExecutionRef, ...] = (), programs_off: tuple[str, ...] = ()):
+               prompt_heads: tuple[PromptExecutionRef, ...] = (), programs_off: tuple[str, ...] = (),
+               tiers: tuple[ModelTier, ...] = ()):
         agents = tuple(sorted(agents, key=lambda item: str(item.id)))
         paradigms = tuple(sorted(paradigms, key=lambda item: (item.key.namespace, item.key.slug, item.digest)))
         prompt_heads = tuple(sorted(prompt_heads, key=lambda item: (item.key.namespace, item.key.slug)))
         content = {"agents": agents, "paradigms": paradigms, "root_agent": root_agent, "prompt_heads": prompt_heads,
-                   "programs_off": tuple(sorted(set(programs_off)))}
+                   "programs_off": tuple(sorted(set(programs_off))), "tiers": tuple(sorted(tiers, key=lambda item: item.name))}
         sealed = cls.model_construct(**content, cursor="").model_dump(mode="json", exclude_defaults=True)
         return cls(**content, cursor=cls.content_cursor(sealed))
 
@@ -1667,7 +1694,7 @@ class AgentCatalogSnapshot(WireModel):
         root and empty prompt heads left out. What is sent is what is sealed (`canonical_content`);
         a projection for an older reader reseals what it sends (`projected`)."""
         payload = {key: value for key, value in content.items() if key != "cursor"
-                   and not (key == "root_agent" and value is None) and not (key in ("prompt_heads", "programs_off") and not value)}
+                   and not (key == "root_agent" and value is None) and not (key in ("prompt_heads", "programs_off", "tiers") and not value)}
         return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
     @classmethod
@@ -1680,6 +1707,11 @@ class AgentCatalogSnapshot(WireModel):
             raise ValueError("agent catalog cursor does not match its content")
         if list(self.programs_off) != sorted(set(self.programs_off)):
             raise ValueError("agent catalog lists its switched-off programs once each, sorted")
+        tiers = [tier.name for tier in self.tiers]
+        if tiers != sorted(set(tiers)):
+            raise ValueError("agent catalog lists its tiers once each, sorted by name")
+        if any((tier := tier_of(agent.criteria)) is not None and tier not in tiers for agent in self.agents):
+            raise ValueError("agent catalog names a tier it does not carry")
         agents = {agent.id: agent for agent in self.agents}
         if self.root_agent is not None:
             root = agents.get(self.root_agent.id)
