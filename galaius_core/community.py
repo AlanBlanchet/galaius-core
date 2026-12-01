@@ -95,6 +95,27 @@ class CommunityAuthor(WireModel):
     kind: Literal["person", "galaius", "source"]
 
 
+CommunityHeld = Literal["gamed", "archived", "unsafe"]
+"""Why an entry ranks after every other whatever its counts: `gamed` (installs out of proportion to its repository's stars:
+over 5 000 a star under 1 000 stars), `archived` (its repository is archived), `unsafe` (a registry's security scan says
+not to install it)."""
+
+
+class CommunityRank(WireModel):
+    """How much the community uses and keeps it, as the server's last ranking pass read it. `score` (0-100): a weighted sum of
+    percentiles among the entries of its kind — installs a week lately, all-time installs, stars, copies here, star growth,
+    forks per star — and of its freshness (weights and gates in the server's settings). `installs` / `installs_week`: on the
+    registry that ranks it highest (`installs_from`, e.g. `skills.sh`; None: no registry counts it); `scan`: the worst
+    security verdict a registry published for it."""
+
+    score: float = Field(ge=0, le=100)
+    installs: int | None = Field(default=None, ge=0)
+    installs_week: int | None = Field(default=None, ge=0)
+    installs_from: str | None = Field(default=None, max_length=40)
+    scan: Literal["safe", "caution", "unsafe"] | None = None
+    held: CommunityHeld | None = None
+
+
 class CommunityPrompt(WireModel):
     """One community entry. `body` is its text exactly as its workspace stored it at `source_digest` (front-matter
     included, parsed by readers as any workspace prompt), or as its pinned source file reads."""
@@ -129,6 +150,8 @@ class CommunityPrompt(WireModel):
     """Its source's last change — its repository's last push, its package's last release — as last read; None: not read."""
     server: McpServerFacts | None = None
     """An MCP server's package, hosts, needs and whether it may be started (`McpServerFacts`); None: not read, or not a server."""
+    rank: CommunityRank | None = None
+    """Its popularity measure (`CommunityRank`); None: not ranked yet. `popular` orders by it, held entries last."""
 
     @model_validator(mode="after")
     def screened_agents_only(self) -> "CommunityPrompt":
@@ -230,7 +253,7 @@ class CommunitySources(WireModel):
 
 
 CommunityEntrySort = Literal["popularity", "track_record", "recent"]
-"""popularity: its repository's stars, then its package's downloads, then copies here; track_record: its runs here that
+"""popularity: its rank (`CommunityRank`, held ones last), then its repository's stars, its package's downloads, copies here; track_record: its runs here that
 ended well, then popularity; recent: its source's last change."""
 SUMMARY_SHOWN = 120
 ACTION_MAX = 80
@@ -256,6 +279,8 @@ class CommunityPopularity(WireModel):
     """Its package's downloads over the last month; None: no package."""
     last_push: datetime | None = None
     installs_here: int = Field(default=0, ge=0)
+    rank: CommunityRank | None = None
+    """Its popularity measure (`CommunityRank`); None: not ranked yet."""
 
 
 class CommunityTrackRecord(WireModel):
