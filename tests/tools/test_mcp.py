@@ -44,6 +44,10 @@ def test_a_remote_server_request(body, valid):
     ({"server_id": "galaius"}, True),
     ({"server_id": "0b5f3c1e-7d2a-4c11-9a51-2a8f6f0c1d3e", "enabled_tools": ["search"], "tool_models": {"search": {"task": "image-to-text"}}}, True),
     ({"server_id": "pc:0b5f3c1e-7d2a-4c11-9a51-2a8f6f0c1d3e:playwright", "enabled_tools": []}, True),
+    ({"server_id": "lib:" + "0123456789abcdef" * 2, "enabled_tools": ["search"]}, True),
+    ({"server_id": "lib:" + "0123456789abcdef"}, False),
+    ({"server_id": "lib:io.github.modelcontextprotocol/server-memory"}, False),
+    ({"server_id": "lib:../etc/passwd"}, False),
     ({"server_id": "../etc"}, False),
     ({"server_id": "galaius", "enabled_tools": ["a", "a"]}, False),
     ({"server_id": "galaius", "enabled_tools": ["a"], "tool_models": {"b": {"task": "image-to-text"}}}, False),  # a rule for a switched-off tool
@@ -56,3 +60,15 @@ def test_an_agent_binding(binding, valid):
     else:
         with pytest.raises(ValidationError):
             McpBinding.model_validate(binding)
+
+
+def test_a_member_is_what_runs_or_is_reached_whichever_record_named_it():
+    from galaius_core.tools.mcp_found import McpPackage, McpServerFacts
+    package = McpPackage(kind="npm", identifier="@modelcontextprotocol/server-memory", version="2.2.3")
+    by_registry = McpServerFacts.made("io.github.modelcontextprotocol/server-memory", "registry", package=package)
+    by_link = McpServerFacts.made("https://github.com/modelcontextprotocol/servers", "link", package=package.model_copy(update={"version": "2.2.2"}))
+    hosted = McpServerFacts.made("deepwiki", "link", remote="https://mcp.deepwiki.com/mcp")
+    assert by_registry.member_id == by_link.member_id != hosted.member_id
+    assert hosted.member_id == McpServerFacts.made("other", "registry", remote="https://MCP.deepwiki.com/mcp").member_id
+    assert McpBinding(server_id=hosted.member_id).server_id.startswith("lib:")
+    assert McpServerFacts.made("script", "link", unpackaged=True).member_id is None

@@ -7,6 +7,7 @@ freely. A server is `blocked` for a reason of THIS table (`BLOCK_TEXT`), never o
 
 The grammars here are the ones a later step holds the same strings to (fetching a package, approving a host): one place."""
 
+import hashlib
 import ipaddress
 import re
 from datetime import datetime
@@ -156,6 +157,21 @@ class McpServerFacts(WireModel):
     @property
     def attachable(self) -> bool:
         return self.route is not None and not self.blocked
+
+    @property
+    def member_id(self) -> str | None:
+        """The member it is (`MCP_SERVER_ID`'s `lib:`): a digest of what runs, its package (kind and identifier, never the
+        version: an update stays the same member), or what is reached, its hosted address (scheme and host lowercased).
+        The same whichever registry or link named it; None when it has no route."""
+        if self.route == "package" and self.package is not None:
+            target = f"package\0{self.package.kind}\0{self.package.identifier.lower() if self.package.kind == 'npm' else self.package.identifier}"
+        elif self.route == "remote" and self.remote is not None:
+            scheme, _, rest = self.remote.partition("://")
+            host, slash, path = rest.partition("/")
+            target = f"remote\0{scheme.lower()}://{host.lower()}{slash}{path}"
+        else:
+            return None
+        return "lib:" + hashlib.sha256(target.encode()).hexdigest()[:32]
 
     @classmethod
     def made(cls, name: str, found_by: FOUND_BY, *, version: str = "", package: McpPackage | None = None, remote: str | None = None,

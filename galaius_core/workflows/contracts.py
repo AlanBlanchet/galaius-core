@@ -1397,8 +1397,10 @@ AgentCapability = Annotated[HttpAgentTool | DelegatedAgentTool | GmailAgentTool 
 
 
 #: A server an agent's MCP binding names: the tools shipped with galaius (`galaius`), a remote
-#: server this company added (its UUID), or one a PC declared (`pc:<machine UUID>:<name>`).
-MCP_SERVER_ID = r"^(galaius|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|pc:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[A-Za-z0-9_.-]{1,64})$"
+#: server this company added (its UUID), one a PC declared (`pc:<machine UUID>:<name>`), or a member
+#: found by a search (a registry, a link): `lib:<digest of what runs or is reached>`, the package or the
+#: hosted address (`McpServerFacts.member_id`), the same whichever record named it.
+MCP_SERVER_ID = r"^(galaius|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|pc:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[A-Za-z0-9_.-]{1,64}|lib:[0-9a-f]{32})$"
 #: An MCP tool's name, as the protocol allows it.
 MCP_TOOL_NAME = r"^[A-Za-z0-9_.-]{1,128}$"
 McpToolName = Annotated[str, Field(pattern=MCP_TOOL_NAME)]
