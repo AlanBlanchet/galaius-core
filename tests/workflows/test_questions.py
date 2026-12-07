@@ -30,6 +30,7 @@ def test_a_question_the_owner_could_not_answer_in_one_tap_is_refused(changes):
 @pytest.mark.parametrize(("answer", "reads"), [
     pytest.param(QuestionAnswer(option=1), "→ B : Garder (rien ne change)", id="option"),
     pytest.param(QuestionAnswer(text="garde-la jusqu'à lundi"), "→ « garde-la jusqu'à lundi »", id="custom"),
+    pytest.param(QuestionAnswer(text="mot " * 3000), f"→ « {('mot ' * 3000).strip()} »", id="custom-long-kept-whole"),
 ])
 def test_his_answer_reads_as_one_line_naming_the_question(answer, reads):
     question = _question()

@@ -65,8 +65,9 @@ class QuestionAnswer(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     option: int | None = Field(default=None, ge=0, lt=len(QUESTION_LETTERS))
-    #: His own words, as typed or spoken: line breaks kept (the card's box takes Shift+Enter).
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)] | None = None
+    #: His own words, as typed or spoken: line breaks kept (the card's box takes Shift+Enter), whole at any length (owner
+    #: « Aucune limite de caractères sur ce que j'écris »).
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
 
     @model_validator(mode="after")
     def _one(self) -> Self:
