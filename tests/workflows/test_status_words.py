@@ -26,3 +26,5 @@ def test_the_plan_word_never_reads_as_his_own_subscriptions() -> None:
     said = " ".join((*text.label, *text.meaning)).casefold()
     assert "abonné" not in said and "subscribed" not in said
     assert "formule" in text.label[1].casefold() and "plan" in text.label[0].casefold()
+    # A cancelled plan reads it too: never « yet ».
+    assert "encore" not in said and "yet" not in said
