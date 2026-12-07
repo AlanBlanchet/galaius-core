@@ -17,3 +17,12 @@ def test_every_word_has_its_text_in_both_languages() -> None:
 @pytest.mark.parametrize(("word", "locale", "said"), [("stopped", Locale.FR, "Arrêtée"), ("stopped", Locale.EN, "Stopped"), ("needs-you", Locale.FR, "Vous attend")])
 def test_a_word_is_said_in_its_reader_language(word: StatusWord, locale: Locale, said: str) -> None:
     assert STATUS_TEXT[word].say(locale) == said
+
+
+def test_the_plan_word_never_reads_as_his_own_subscriptions() -> None:
+    """« Non abonné » (no Galaius plan) read beside an Abonnements tab listing his vendor subscriptions and API keys: the plan's
+    words name the plan, never the subscription word that tab uses."""
+    text = STATUS_TEXT["not-subscribed"]
+    said = " ".join((*text.label, *text.meaning)).casefold()
+    assert "abonné" not in said and "subscribed" not in said
+    assert "formule" in text.label[1].casefold() and "plan" in text.label[0].casefold()
