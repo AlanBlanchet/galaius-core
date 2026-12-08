@@ -152,15 +152,16 @@ class PaidUseSpend(WireModel):
         return 1.0 if self.cap_usd <= 0 else min(1.0, self.total_usd / self.cap_usd)
 
 
-#: What a refused metered call asks of its reader: switch the provider on, or raise the month's limit.
-PaidUseReason = Literal["switched_off", "cap_reached"]
+#: What a refused metered call asks of its reader: switch the provider on, raise the month's limit, or pick a model whose
+#: price is known.
+PaidUseReason = Literal["switched_off", "cap_reached", "price_unknown"]
 
 
 class PaidUseRefused(Cause):
     """A metered call refused before it was made, as its body answers it — a real status (`status`) and a real reason,
     never a 200 with the refusal folded inside. Its reader's words come from `code` + the figures (the client's
     `refusalSentence`); `message` is the same fact in English, for a log. `reason` is what the reader can do about it,
-    one per family (`PaidUseReason`): a switch to flip, or a limit to raise."""
+    one per family (`PaidUseReason`): a switch to flip, a limit to raise, or a priced model to pick."""
 
     status: ClassVar[int] = 402
     reason: PaidUseReason
@@ -203,8 +204,19 @@ class TurnCapReached(CapRefused):
                            "the ${spend.cap_usd:.2f} hard limit for {provider}, so it is not sent")
 
 
+class PriceUnknown(PaidUseRefused):
+    """A paid call to `model` not sent: `provider`'s published price list has no price for it, so its cost could never
+    reach the month the limit holds (a call priced « unknown » adds nothing to it)."""
+
+    status: ClassVar[int] = 409
+    code: Literal["price_unknown"] = "price_unknown"
+    reason: Literal["price_unknown"] = "price_unknown"
+    model: str = Field(min_length=1, max_length=200)
+    SAID: ClassVar[str] = "{provider} publishes no price for {model}, so paid calls to it are not sent"
+
+
 #: Why a metered call is refused, one member per `code`.
-PaidUseRefusal = Annotated[PaidUseOff | MonthlyCapReached | TurnCapReached, Field(discriminator="code")]
+PaidUseRefusal = Annotated[PaidUseOff | MonthlyCapReached | TurnCapReached | PriceUnknown, Field(discriminator="code")]
 
 
 class ProviderChargeState(WireModel):

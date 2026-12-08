@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `PriceUnknown` (`price_unknown`, 409) joins `PaidUseRefusal` and `PaidUseReason`: a paid call to a model its vendor publishes
+  no price for is not sent, since its cost could never reach the month the limit holds.
 - `ModelTier` (name + rule) and `AgentCatalogSnapshot.tiers`: an agent whose `criteria` is `@name` (`tier_of`) runs under its
   workspace's tier of that name, so one rule moves every agent pointing to it; a catalog naming a tier it does not carry is refused.
 - `UsageWindowName` gains `weekly_fable`, `weekly_opus`, `weekly_sonnet` (`POOL_WINDOWS`, `UsageWindow.family`): a model family's own weekly pool as a window

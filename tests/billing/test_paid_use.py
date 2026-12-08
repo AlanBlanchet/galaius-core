@@ -25,6 +25,7 @@ from galaius_core.billing.paid_use import (
     PaidUseState,
     ProviderChargeState,
     TurnCapReached,
+    PriceUnknown,
     charge_kind,
     charge_word,
     month_start,
@@ -126,18 +127,19 @@ _REFUSAL = TypeAdapter(PaidUseRefusal)
 _SPEND = {"period_start": "2026-10-01T00:00:00Z", "spent_usd": 9.0, "cap_usd": 10.0}
 
 
-@pytest.mark.parametrize(("body", "member", "reason"), [
-    ({"code": "paid_use_not_enabled"}, PaidUseOff, "switched_off"),
-    ({"code": "monthly_cap_reached", "spend": _SPEND}, MonthlyCapReached, "cap_reached"),
-    ({"code": "turn_cap_reached", "spend": _SPEND, "worst_usd": 2.0, "held_usd": 9.0}, TurnCapReached, "cap_reached"),
+@pytest.mark.parametrize(("body", "member", "reason", "status"), [
+    ({"code": "paid_use_not_enabled"}, PaidUseOff, "switched_off", 403),
+    ({"code": "monthly_cap_reached", "spend": _SPEND}, MonthlyCapReached, "cap_reached", 402),
+    ({"code": "turn_cap_reached", "spend": _SPEND, "worst_usd": 2.0, "held_usd": 9.0}, TurnCapReached, "cap_reached", 402),
+    ({"code": "price_unknown", "model": "llama-9-preview"}, PriceUnknown, "price_unknown", 409),
 ])
-def test_a_refusal_reads_as_its_code_s_member_and_needs_every_figure_it_states(body: dict, member: type, reason: str) -> None:
+def test_a_refusal_reads_as_its_code_s_member_and_needs_every_figure_it_states(body: dict, member: type, reason: str, status: int) -> None:
     """The client words a refusal from its figures alone (`refusalSentence`): each member requires its own, so a body
     missing one is refused here rather than read as « $0.00 »; its constants (the tag a page narrows on, the `reason`
     every reader branches on) are written and required in its schema."""
     whole = {"provider": "openai", "message": "over", **body}
     refusal = _REFUSAL.validate_python(whole)
-    assert type(refusal) is member and refusal.status == (403 if member is PaidUseOff else 402)
+    assert type(refusal) is member and refusal.status == status
     assert refusal.reason == reason and refusal.model_dump()["reason"] == reason
     assert {"code", "reason"} <= set(member.model_json_schema()["required"])
     for figure in set(body) - {"code"}:
