@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 from typing import get_args
 
-from galaius_core import ModelRelation, ModelTier, tier_of, RelationCriterion, MACHINE_AGENT_REQUESTS, PROJECTS_ROOT, AgentCompactRequest, ContextGauge, TranscriptItem, MachineAgentAnswer, WorkspacePrepareRequest, WorkspaceSpec, AgentMedia, media_key, media_paths, GitRemote, MachineAgentSettings, MachineAgentSettingsChange, ModelChoice, ModelImplementation, ModelTask, format_criteria, model_task_ports, parse_criteria, AGENT_IMAGE_BYTES, AGENT_IMAGES_MAX, AgentMessageSpec, AgentSendRequest, EarlierMessage, FailedMessage, MEDIA_KEY, MACHINE_AGENT_MEDIA, KEPT_FILE_MAX
+from galaius_core import ModelRelation, ModelTier, tier_of, RelationCriterion, MACHINE_AGENT_REQUESTS, PROJECTS_ROOT, AgentCompactRequest, ContextGauge, TranscriptItem, MachineAgentAnswer, WorkspacePrepareRequest, WorkspaceSpec, AgentMedia, media_key, media_paths, GitRemote, MachineAgentSettings, MachineAgentSettingsChange, ModelChoice, ModelImplementation, ModelTask, format_criteria, model_task_ports, parse_criteria, AGENT_IMAGE_BYTES, AGENT_IMAGES_MAX, AgentMessageSpec, AgentSendRequest, EarlierMessage, FailedMessage, MEDIA_KEY, MACHINE_AGENT_MEDIA, KEPT_FILE_MAX, media_kind
 from pydantic import ValidationError
 from galaius_core.identity.sealing import SecretsSeal
 from galaius_core.wire import fitted, internals, internals_from, readable
@@ -403,15 +403,17 @@ def test_no_request_switches_one_model_off() -> None:
         MACHINE_AGENT_REQUESTS.validate_python(fields)
 
 
-@pytest.mark.parametrize(("name", "valid"), [
-    ("0b0532af5ed750b2c900.png", True), ("0b0532af5ed750b2c900.jpeg", True),
-    ("../0b0532af5ed750b2c90.png", False), ("0b0532af5ed750b2c900/x.png", False), ("0b0532af5ed750b2c900.svg", False), ("shot.png", False), ("", False),
+@pytest.mark.parametrize(("name", "kind"), [
+    ("0b0532af5ed750b2c900.png", "image"), ("0b0532af5ed750b2c900.jpeg", "image"), ("0b0532af5ed750b2c900.svg", "file"),
+    ("../0b0532af5ed750b2c90.png", None), ("0b0532af5ed750b2c900/x.png", None), ("shot.png", None), ("", None),
 ])
-def test_a_run_image_is_asked_by_its_key_never_by_a_path(name: str, valid: bool) -> None:
+def test_a_run_image_is_asked_by_its_key_never_by_a_path(name: str, kind: str | None) -> None:
+    """A key of no image suffix (svg) is a kept file's, any suffix kept since `FILE_KEY`: served as a download, never an image."""
     fields = {"id": str(uuid4()), "machine": {"id": str(uuid4())}, "workspace_id": str(uuid4()), "initiator_account": str(uuid4()),
               "expires_at": datetime.now(UTC).isoformat(), "signature": "0" * 64, "op": "media", "run_id": str(uuid4()), "name": name}
-    if valid:
-        assert MACHINE_AGENT_REQUESTS.validate_python(fields).feature == "agent_media"
+    if kind:
+        request = MACHINE_AGENT_REQUESTS.validate_python(fields)
+        assert (request.feature, media_kind(request.name)) == ("agent_media", kind)
     else:
         with pytest.raises(ValidationError):
             MACHINE_AGENT_REQUESTS.validate_python(fields)

@@ -12,7 +12,7 @@ import json
 import re
 from collections.abc import Mapping
 from functools import cache
-from pathlib import Path
+from importlib.resources import files
 from types import MappingProxyType
 from typing import Annotated, Literal, Self, get_args
 from urllib.parse import parse_qsl, urlsplit
@@ -298,7 +298,7 @@ class Provider(WireModel):
     @cache
     def registry(cls) -> tuple["Provider", ...]:
         """Every row of `providers.json`, ids and program ids each once."""
-        rows = tuple(cls.model_validate(row) for row in json.loads(Path(__file__).with_name("providers.json").read_text(encoding="utf-8")))
+        rows = tuple(cls.model_validate(row) for row in json.loads(files(__package__).joinpath("providers.json").read_text(encoding="utf-8")))
         for name, ids in (("provider", [row.id for row in rows]), ("program", [program.provider for row in rows if (program := row.agent_program())])):
             if len(ids) != len(set(ids)):
                 raise ValueError(f"providers.json lists a {name} id twice")
