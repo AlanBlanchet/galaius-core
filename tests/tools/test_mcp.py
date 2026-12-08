@@ -72,3 +72,30 @@ def test_a_member_is_what_runs_or_is_reached_whichever_record_named_it():
     assert hosted.member_id == McpServerFacts.made("other", "registry", remote="https://MCP.deepwiki.com/mcp").member_id
     assert McpBinding(server_id=hosted.member_id).server_id.startswith("lib:")
     assert McpServerFacts.made("script", "link", unpackaged=True).member_id is None
+
+
+@pytest.mark.parametrize(("tools", "holds"), [
+    (("Read", "Grep", "Write"), True),
+    ((), True),
+    (None, False),                          # every tool: a shell and the web among them
+    (("Read", "Bash"), False),
+    (("Read", "WebFetch"), False),
+    (("Read", "Agent"), False),
+    (("Read", "mcp__galaius__navigate"), False),   # a browser is the web
+])
+def test_a_role_holds_a_member_by_itself_only_with_files_only(tools, holds):
+    from galaius_core.tools.mcp import holds_files_only
+
+    assert holds_files_only(tools) is holds
+
+
+def test_a_holder_pick_names_a_role_or_a_community_agent_never_both():
+    from uuid import uuid4
+
+    from galaius_core.tools.mcp import McpHolderPick
+
+    assert McpHolderPick().role_key is None
+    assert McpHolderPick(role_key="deepwiki-expert").role_key == "deepwiki-expert"
+    for bad in ({"role_key": "Deep Wiki"}, {"role_key": "a" * 65}, {"role_key": "x", "community": str(uuid4())}):
+        with pytest.raises(ValidationError):
+            McpHolderPick.model_validate(bad)

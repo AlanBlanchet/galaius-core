@@ -115,6 +115,46 @@ class McpServerApproval(WireRequest):
     digest: str = Field(pattern=DIGEST)
 
 
+#: The harness tools a role holding a member may carry (MCP use plan, « Holder »): files only. A holder reads a stranger's
+#: words (its member's answers), so it is never bound by itself to a role with a shell, the web, agents or messages.
+HOLDER_TOOLS = frozenset({"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookRead", "NotebookEdit", "TodoWrite"})
+#: A role key as a run claims it at the gateway.
+HOLDER_ROLE = r"^[a-z0-9][a-z0-9-]{0,63}$"
+
+
+def holds_files_only(tools: Iterable[str] | None) -> bool:
+    """Whether a role with harness tools `tools` (None: every tool) may hold a member without a person binding it."""
+    return tools is not None and set(tools) <= HOLDER_TOOLS
+
+
+class McpHolderPick(WireRequest):
+    """`POST …/mcp-members/{id}/holder`, sent when no role holds an approved member yet: the owner rule's pick (MCP use
+    plan, « Owner »). (a) `role_key`: one of the company's roles, files only (`holds_files_only`); (b) `community`: a
+    reviewed community agent, made a new expert with its text; neither: (c) a new expert made from the member's facts."""
+
+    role_key: str | None = Field(default=None, pattern=HOLDER_ROLE)
+    community: UUID | None = None
+
+    @model_validator(mode="after")
+    def one_pick(self) -> Self:
+        if self.role_key is not None and self.community is not None:
+            raise ValueError("a holder is a role or a community agent, never both")
+        return self
+
+
+McpHolderRule = Literal["held", "role", "community", "new"]
+
+
+class McpHolder(WireModel):
+    """The role holding a member: the one its holder run plays at the gateway. `rule`: how it came to hold it — it already
+    did (`held`: a binding, by hand or an earlier pick), or the owner rule's step that picked it now."""
+
+    server_id: str = Field(pattern=MCP_SERVER_ID)
+    role_key: str = Field(pattern=HOLDER_ROLE)
+    agent_id: UUID
+    rule: McpHolderRule
+
+
 class McpDeclaredServer(WireModel):
     """A local server a PC runs, as the PC declares it (heartbeat): its name and tools."""
 
