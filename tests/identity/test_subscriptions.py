@@ -145,7 +145,7 @@ def test_a_try_carries_the_one_act_that_fixes_its_outcome():
     assert (limited.outcome, limited.fix, limited.resets_at, limited.seconds) == ("limit_reached", "wait", now, None)
     works = SubscriptionTry.of(one, now, "failed", tried=SubscriptionTried(outcome="works", seconds=1.4, model="m"))
     assert (works.fix, works.seconds, works.detail) == (None, 1.4, "")
-    assert SubscriptionTry.of(one, now, "pc_offline").fix is None
+    assert SubscriptionTry.of(one, now, "pc_offline").fix is None and SubscriptionTry.of(one, now, "not_placed").fix is None
     placed = SubscriptionTry.of(one, now, "pc_offline", fix_machine_id=pc)
     assert (placed.fix, placed.fix_machine_id) == ("place_on", pc)
     assert SubscriptionTry.of(one, now, "paid_off", fix_machine_id=pc).fix_machine_id is None

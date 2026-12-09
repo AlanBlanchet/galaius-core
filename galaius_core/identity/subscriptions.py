@@ -381,12 +381,12 @@ class SubscriptionTry(WireModel):
     @classmethod
     def of(cls, subscription_id: UUID, at: datetime, outcome: TryOutcome, *, tried: SubscriptionTried | None = None, machine_id: UUID | None = None,
            pc: str = "", fix_machine_id: UUID | None = None, detail: str = "") -> Self:
-        """The try `outcome` (a PC's answer `tried` when one ran it) with its act (`FIXES`; `pc_offline` with no online PC of his to
-        place it on: none)."""
+        """The try `outcome` (a PC's answer `tried` when one ran it) with its act (`FIXES`; `pc_offline` / `not_placed` with no online
+        PC of his to place it on: none)."""
         if tried is not None:
             outcome, detail = tried.outcome, tried.detail
         fix = cls.FIXES.get(outcome)
-        if outcome == "pc_offline" and fix_machine_id is None:
+        if outcome in ("pc_offline", "not_placed") and fix_machine_id is None:
             fix = None
         return cls(subscription_id=subscription_id, at=at, outcome=outcome, machine_id=machine_id, pc=pc, fix=fix,
                    fix_machine_id=fix_machine_id if fix in ("place_on", "program_on") else None, detail=detail[:TRY_DETAIL_MAX],
