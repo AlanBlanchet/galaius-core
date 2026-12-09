@@ -327,6 +327,72 @@ class ShutEntry(WireModel):
         return self
 
 
+#: What one try of a subscription came to on the PC that ran it (`SubscriptionTried`): it answered (`works`), its vendor refused its
+#: login (`login_refused`: expired, revoked), its vendor's usage limit stopped it (`limit_reached`), its program is switched off there
+#: (`program_off`: never started), anything else (`failed`: `detail` quotes the program's last line).
+TriedOutcome = Literal["works", "login_refused", "limit_reached", "program_off", "failed"]
+#: What a try of a subscription came to as every screen shows it (`SubscriptionTry`): the PC's own answer (`TriedOutcome`), one
+#: running now (`running`), or why no PC ran it: it is placed only on PCs that are off (`pc_offline`), on none (`not_placed`), on a
+#: PC whose Galaius predates the try (`pc_outdated`); a pay-per-use key whose paid-use switch is off, never called (`paid_off`).
+TryOutcome = Literal["works", "running", "login_refused", "limit_reached", "pc_offline", "program_off", "not_placed", "pc_outdated", "paid_off", "failed"]
+#: The one act in Galaius that fixes a try's outcome: sign it in again (`reconnect`), wait for its reset (`wait`), place it on a PC
+#: of his (`place_on`), switch its program on (`program_on`), update that PC's Galaius (`pc_update`), switch paid use on (`paid_on`).
+TryFix = Literal["reconnect", "wait", "place_on", "program_on", "pc_update", "paid_on"]
+#: The longest vendor line a try keeps (`SubscriptionTried.detail`).
+TRY_DETAIL_MAX = 300
+#: The fixed prompt every try sends, the same for every provider.
+TRY_PROMPT = "Reply with the single word OK."
+
+
+class SubscriptionTried(WireModel):
+    """A PC's answer to one try of a subscription (`AgentTryRequest`): the fixed prompt (`TRY_PROMPT`) sent through it on its cheapest
+    model, no tool, no session kept, classified by the same readers as a refused start. `seconds`: prompt sent → first answer token
+    (`works` only); `model`: the model it ran on (None: its program's own default, or never started); `resets_at`: when the vendor
+    said its limit reopens (`limit_reached`); `detail`: the program's last line, "" when it works."""
+
+    outcome: TriedOutcome
+    seconds: float | None = Field(default=None, ge=0)
+    model: str | None = Field(default=None, max_length=120)
+    resets_at: datetime | None = None
+    detail: str = Field(default="", max_length=TRY_DETAIL_MAX)
+
+
+class SubscriptionTry(WireModel):
+    """The last try of one subscription (or pay-per-use key) as the server keeps it and every list returns it (`tried`): its outcome,
+    when it came, the PC it ran on or is about (`machine_id`, named `pc` as every screen names it), and the one act that fixes it
+    (`fix`, done for PC `fix_machine_id` when it names one)."""
+
+    subscription_id: UUID
+    at: datetime
+    outcome: TryOutcome
+    seconds: float | None = Field(default=None, ge=0)
+    machine_id: UUID | None = None
+    pc: str = Field(default="", max_length=200)
+    resets_at: datetime | None = None
+    model: str | None = Field(default=None, max_length=120)
+    fix: TryFix | None = None
+    fix_machine_id: UUID | None = None
+    detail: str = Field(default="", max_length=TRY_DETAIL_MAX)
+
+    #: Each outcome's act, where one fixes it (`place_on` / `program_on` name their PC in `fix_machine_id`).
+    FIXES: ClassVar[dict[str, TryFix]] = {"login_refused": "reconnect", "limit_reached": "wait", "pc_offline": "place_on", "program_off": "program_on",
+                                          "not_placed": "place_on", "pc_outdated": "pc_update", "paid_off": "paid_on"}
+
+    @classmethod
+    def of(cls, subscription_id: UUID, at: datetime, outcome: TryOutcome, *, tried: SubscriptionTried | None = None, machine_id: UUID | None = None,
+           pc: str = "", fix_machine_id: UUID | None = None, detail: str = "") -> Self:
+        """The try `outcome` (a PC's answer `tried` when one ran it) with its act (`FIXES`; `pc_offline` with no online PC of his to
+        place it on: none)."""
+        if tried is not None:
+            outcome, detail = tried.outcome, tried.detail
+        fix = cls.FIXES.get(outcome)
+        if outcome == "pc_offline" and fix_machine_id is None:
+            fix = None
+        return cls(subscription_id=subscription_id, at=at, outcome=outcome, machine_id=machine_id, pc=pc, fix=fix,
+                   fix_machine_id=fix_machine_id if fix in ("place_on", "program_on") else None, detail=detail[:TRY_DETAIL_MAX],
+                   **({} if tried is None else {"seconds": tried.seconds if outcome == "works" else None, "model": tried.model, "resets_at": tried.resets_at}))
+
+
 class SubscriptionUsageReport(WireModel):
     """What a PC pushes to its server when the usage of a subscription (`usage`) or of a program's default
     login (`logins`) moved (`due`)."""

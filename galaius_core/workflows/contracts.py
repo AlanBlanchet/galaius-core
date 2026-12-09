@@ -22,7 +22,7 @@ from galaius_core.prompts import PromptExecutionRef, PromptRevision
 from galaius_core.models.task import ModelTask
 from galaius_core.failure import Caused, FailureCause
 from galaius_core.identity.providers import AGENT_PROGRAMS, AgentProvider, MODEL_APIS
-from galaius_core.identity.subscriptions import SUBSCRIPTIONS_PER_PC, LoginIdentity, RunAllowance, RunMove, RunSubscription, ShutReason, SubscriptionChoices, SubscriptionRefusals, SubscriptionUse, UsageWindow
+from galaius_core.identity.subscriptions import SUBSCRIPTIONS_PER_PC, LoginIdentity, RunAllowance, RunMove, RunSubscription, ShutReason, SubscriptionChoices, SubscriptionRefusals, SubscriptionTried, SubscriptionUse, UsageWindow
 from galaius_core.machine.need import AcceleratorKind, MachineName, ResourceRequirement, ScriptLanguage
 
 from galaius_core.community import CommunityEntryRef
@@ -3539,6 +3539,19 @@ class AgentHeldPutRequest(MachineAgentRequestBase):
     feature: ClassVar[PcFeature] = PcFeature.HELD_LOGINS
 
 
+class AgentTryRequest(MachineAgentRequestBase):
+    """One try of `provider`'s login here — `subscription_id`'s folder, None: this PC's own login of it: the fixed prompt
+    (`TRY_PROMPT`) sent through its program's own one-shot command on its cheapest model, no tool, no session kept, within `seconds`;
+    answered in `tried` (`SubscriptionTried`), classified by the readers a refused start is. Its program switched off here: `program_off`,
+    never started. Spends one tiny prompt on that login, and changes nothing else."""
+
+    op: Literal["try"] = "try"
+    provider: AgentProvider
+    subscription_id: UUID | None = None
+    seconds: ClassVar[float] = 60
+    feature: ClassVar[PcFeature] = PcFeature.SUBSCRIPTION_TRY
+
+
 class AgentSignInCodeRequest(MachineAgentRequestBase, SealedSignInCode):
     """`SealedSignInCode` for `provider`'s sign-in waiting on this PC (the default login, or `subscription_id`'s): opened
     here, checked (`SIGN_IN_CODE`), written once to the waiting program's input, kept nowhere. Only the program holds what
@@ -4554,7 +4567,7 @@ MachineAgentRequest = Annotated[
     | PlaceReviewsRequest | PlaceReviewRequest | PlaceDiscardRequest | WorkspacePrepareRequest | WorkspaceCreateRequest | WorkspacePackRequest | WorkspacesRequest | AgentMediaRequest
     | AgentExportRequest | AgentImportRequest | AgentReleaseRequest
     | AgentProgramsRequest | AgentProgramInstallRequest | AgentSignOutRequest | AgentSignInCodeRequest | AgentAllowanceRequest | AgentMoveRequest
-    | AgentHeldTakeRequest | AgentHeldPutRequest | AgentRetractRequest
+    | AgentHeldTakeRequest | AgentHeldPutRequest | AgentRetractRequest | AgentTryRequest
     | AgentToolsRequest | AgentToolInstallRequest | ScreenStatusRequest | ScreenOpenRequest | ProjectFilesRequest | ProjectFileRequest | ProjectFindRequest | ProjectFileBytesRequest,
     Field(discriminator="op"),
 ]
@@ -5194,6 +5207,8 @@ class MachineAgentAnswer(WireModel):
     providers: tuple[AgentProviderState, ...] = Field(default=(), max_length=PROVIDER_STATES_MAX)
     #: `held_take`: the held login, sealed to the request's `seal_key` (None: none held there).
     held: SealedHeld | None = Field(default=None, repr=False, exclude_if=lambda value: value is None)
+    #: `try`: what the try of that login came to.
+    tried: SubscriptionTried | None = Field(default=None, exclude_if=lambda value: value is None)
     tool_models: tuple[ToolRoleModels, ...] = Field(default=(), max_length=16)
     #: `places` / `place_level` / `place_cancel`: the PC's levels after the request; `change`: the
     #: widening now waiting on the PC (None: applied at once).

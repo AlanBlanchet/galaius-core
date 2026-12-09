@@ -113,6 +113,8 @@ class PcFeature(StrEnum):
     PEER_RUNS = "peer_runs"
     #: Its runner sends the server `PeerEnvelope` calls on its channel and presents its `PeerHello` at each hello.
     PEER_BROKER = "peer_broker"
+    #: It tries one subscription with a fixed prompt and says what came of it (`AgentTryRequest`, `SubscriptionTried`).
+    SUBSCRIPTION_TRY = "subscription_try"
 
 
 @dataclass(frozen=True, slots=True)

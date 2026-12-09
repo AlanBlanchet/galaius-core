@@ -134,3 +134,19 @@ def test_a_run_names_only_a_program_some_row_holds() -> None:
     with pytest.raises(ValidationError, match="no agent program"):
         SubscriptionChoice.model_validate({**choice, "provider": "copilot"})
     assert SubscriptionChoice.model_validate({**choice, "provider": "mistral"}).provider == "mistral"
+
+
+def test_a_try_carries_the_one_act_that_fixes_its_outcome():
+    """A PC's answer decides the outcome; each outcome names its act, a PC-bound act its PC, a PC-offline try with no online PC none."""
+    from galaius_core import SubscriptionTried, SubscriptionTry
+
+    one, pc, now = uuid4(), uuid4(), datetime.now(UTC)
+    limited = SubscriptionTry.of(one, now, "failed", tried=SubscriptionTried(outcome="limit_reached", resets_at=now, seconds=3.0, detail="limit"), machine_id=pc)
+    assert (limited.outcome, limited.fix, limited.resets_at, limited.seconds) == ("limit_reached", "wait", now, None)
+    works = SubscriptionTry.of(one, now, "failed", tried=SubscriptionTried(outcome="works", seconds=1.4, model="m"))
+    assert (works.fix, works.seconds, works.detail) == (None, 1.4, "")
+    assert SubscriptionTry.of(one, now, "pc_offline").fix is None
+    placed = SubscriptionTry.of(one, now, "pc_offline", fix_machine_id=pc)
+    assert (placed.fix, placed.fix_machine_id) == ("place_on", pc)
+    assert SubscriptionTry.of(one, now, "paid_off", fix_machine_id=pc).fix_machine_id is None
+    assert len(SubscriptionTry.of(one, now, "failed", detail="x" * 900).detail) == 300
