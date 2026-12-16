@@ -24,6 +24,10 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 #: publishes to an audience he does not control, needs a credential he holds, opens a new access, or spends past his cap.
 Criticality = Literal["destructive", "prod", "public", "credential", "new_access", "spend_past_cap"]
 CRITICALITIES: tuple[Criticality, ...] = get_args(Criticality)
+#: A news item for him, no question (owner 2026-12-09: « Anything useful that I should be aware of, anything concerning, any ideas
+#: … only the important things … I would reply whenever I want »): it travels as a card with no options, his own words its only
+#: answer, rung, pushed and sent to his chats like a question.
+NEWS = "news"
 #: Questions one run may leave open at once: a fourth is refused until he answers one.
 OPEN_MAX = 3
 #: How an option is named on its button and in his answer, in order.
@@ -89,15 +93,24 @@ class OwnerQuestion(BaseModel):
     #: galaius).
     subject: _line(120) | None = None
     question: _line(200)
-    options: tuple[QuestionOption, ...] = Field(min_length=2, max_length=len(QUESTION_LETTERS))
+    #: 2 to 4; none on a news item.
+    options: tuple[QuestionOption, ...] = Field(default=(), max_length=len(QUESTION_LETTERS))
     #: The option the agent would take, by index: marked on the card.
-    recommended: int = Field(ge=0)
-    criticality: Criticality
+    recommended: int = Field(default=0, ge=0)
+    criticality: Criticality | Literal["news"]
+    #: A news item's link to open (https), if any.
+    link: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=r"^https://\S+$")] | None = None
     #: Why this one cannot be decided without him, in one line.
     reason: _line(160)
 
     @model_validator(mode="after")
     def _recommends_one(self) -> Self:
+        if self.news:
+            if self.options:
+                raise ValueError("a news item has no options: his own words answer it")
+            return self
+        if len(self.options) < 2:
+            raise ValueError("a question has 2 to 4 options")
         if self.recommended >= len(self.options):
             raise ValueError(f"recommended names one of the {len(self.options)} options (0-based)")
         if len({option.label.casefold() for option in self.options}) != len(self.options):
@@ -110,7 +123,7 @@ class OwnerQuestion(BaseModel):
         problems = []
         if self.subject is None or len(self.subject.split()) < 2:
             problems.append("subject: name the thing it acts on as he knows it, in a few words (« base preprod du serveur galaius »)")
-        if self.question.count("?") != 1 or not self.question.endswith("?"):
+        if not self.news and (self.question.count("?") != 1 or not self.question.endswith("?")):
             problems.append("question: ask him ONE thing, ending with « ? »")
         for letter, option in zip(QUESTION_LETTERS, self.options):
             if option.cost is None or not any(char.isalnum() for char in option.cost) or "?" in option.cost:
@@ -121,6 +134,10 @@ class OwnerQuestion(BaseModel):
         if found := _AGENT_TALK.search(said):
             problems.append(f"« {found.group()} » is how agents name each other: say what it does for him, in his words")
         return tuple(problems)
+
+    @property
+    def news(self) -> bool:
+        return self.criticality == NEWS
 
     @property
     def short(self) -> str:
