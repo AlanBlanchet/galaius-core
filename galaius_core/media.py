@@ -11,7 +11,11 @@ with no known price is refused (400): it would spend without a charge. Each job 
 refused before it runs past a ceiling (402) or with paid use of its provider off (403). `Idempotency-Key` (optional,
 1-200 printable ASCII): the same key from the same person answers the first request's job again, never paying twice.
 Its output comes back as files (`MediaFile`), each kept for the agent run that asked and shown in its person's chat as
-a file to download (`FILE_TOOLS`)."""
+a file to download (`FILE_TOOLS`).
+
+A kind in `UNQUOTED_KINDS` (`writing`) is made at once, `max_cost_usd` absent or not, and answers its text alone: no file.
+Its facts are checked by code, never by the model: when the rewrite drops or invents one twice, the answer's text is the
+draft as given and `notice` says why (still 201: the caller has words to show, and knows they are the draft's)."""
 
 from typing import Annotated, Literal
 from uuid import UUID
@@ -21,9 +25,12 @@ from pydantic import Field
 from galaius_core.tools.files import FileTool
 from galaius_core.wire import WireModel, WireRequest
 
-MediaKind = Literal["translation", "model_3d", "speech", "music", "sound"]
+MediaKind = Literal["translation", "model_3d", "speech", "music", "sound", "writing"]
+#: Kinds made at once, with no price asked first: a few tenths of a cent each, charged and listed like the others.
+UNQUOTED_KINDS: frozenset[MediaKind] = frozenset({"writing"})
 #: The agent tool that asks for each kind, and the files it keeps (`workflows.contracts.FILE_TOOL_REGISTRY`).
 _AUDIO = ((".mp3", "audio/mpeg"), (".wav", "audio/wav"), (".ogg", "audio/ogg"))
+#: A kind absent here keeps no file (`writing`: its answer is its text).
 MEDIA_TOOLS: dict[MediaKind, FileTool] = {
     "translation": FileTool(tool="translate", writes=((".txt", "text/plain"),)),
     "model_3d": FileTool(tool="generate_3d", writes=((".glb", "model/gltf-binary"),)),
@@ -96,7 +103,21 @@ class SoundSpec(WireModel):
     loop: bool = False
 
 
-MediaSpec = Annotated[TranslationSpec | Model3DSpec | SpeechSpec | MusicSpec | SoundSpec, Field(discriminator="kind")]
+class WritingSpec(WireModel):
+    """A draft (`text`) rewritten for the person who reads it: the answer to what he asked first, everyday words, short
+    full sentences, every fact of the draft kept (numbers, times, links, amounts, names, quoted words, bad news)."""
+
+    kind: Literal["writing"] = "writing"
+    text: str = Field(min_length=1, max_length=20_000)
+    #: What he asked, in his own words: the rewrite's first line answers it. "" when the draft answers no question.
+    asked: str = Field(default="", max_length=4_000)
+    #: The language to write in (a BCP 47 tag); None: the draft's own.
+    language: str | None = Field(default=None, pattern=r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
+    #: Who reads it and where (« the owner, in a chat », « a question card »); "": the person the caller works for.
+    reader: str = Field(default="", max_length=200)
+
+
+MediaSpec = Annotated[TranslationSpec | Model3DSpec | SpeechSpec | MusicSpec | SoundSpec | WritingSpec, Field(discriminator="kind")]
 
 
 class MediaRequest(WireRequest):
@@ -134,5 +155,7 @@ class MediaAnswer(WireModel):
     #: Provider cost + platform fee, as the journal lists it; None for a quote or a job its provider gave no usage for.
     cost_usd: float | None = None
     files: tuple[MediaFile, ...] = ()
-    #: The job's text when it makes one (a translation): the same as its file's.
+    #: The job's text when it makes one (a translation: the same as its file's; a rewrite: its only result).
     text: str | None = None
+    #: Why `text` is the draft as given, when a rewrite could not keep its facts or no writing model answered; None otherwise.
+    notice: str | None = None
