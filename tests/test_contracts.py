@@ -496,6 +496,12 @@ def test_a_message_says_words_or_shows_images_and_asks_a_runner_that_takes_them(
     assert AgentMessageSpec(text="hi", origin="relayed").model_dump(mode="json")["origin"] == "relayed"
     with pytest.raises(ValidationError):
         AgentMessageSpec(text="hi", origin="his")
+    # Of a carried message, the words he wrote himself are said apart; of any other they would contradict its origin.
+    assert AgentMessageSpec(text="hi\n\nSelected line 1", origin="carried", own_words="hi").model_dump(mode="json")["own_words"] == "hi"
+    assert "own_words" not in AgentMessageSpec(text="hi", origin="carried").model_dump(mode="json")
+    for origin in (None, "typed", "relayed"):
+        with pytest.raises(ValidationError):
+            AgentMessageSpec(text="hi", origin=origin, own_words="hi")
     # A continued conversation's earlier turns travel apart from his words, never inside them; none is never on the wire.
     continued = {name: value for name, value in fields.items() if name != "run_id"} | {"session_id": uuid4()}
     assert "preface" not in AgentContinueRequest(**continued, text="hi").model_dump(mode="json")

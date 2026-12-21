@@ -2901,8 +2901,8 @@ class PcContent(WireRequest):
 
 
 #: Who wrote a message's `text` (`AgentMessageSpec.origin`), as the server that signs it knows: `typed` the signed-in person
-#: wrote exactly these words; `carried` his words with something the server put around them (turns of an earlier
-#: conversation ahead of them); `relayed` words the server composed or passes on for others (a meeting's prompt and its
+#: wrote exactly these words; `carried` his words with something the server put around them (the code he selected, the
+#: question he answers: `AgentMessageSpec.own_words` says which are his); `relayed` words the server composed or passes on for others (a meeting's prompt and its
 #: attendees' lines).
 MessageOrigin = Literal["typed", "carried", "relayed"]
 
@@ -2924,6 +2924,9 @@ class AgentMessageSpec(PcContent):
     #: message saying `typed`. Left out (a server that does not say, a runner released before it): not known to be typed,
     #: never headed as his. Asked only of a runner saying `PcFeature.MESSAGE_ORIGIN`.
     origin: MessageOrigin | None = Field(default=None, exclude_if=lambda value: value is None)
+    #: The words of a `carried` message he wrote himself, exactly, beside the whole (`text`): the only ones a PC hands on as
+    #: his. Left out when empty: none of a carried message's words are known to be his.
+    own_words: str = Field(default="", exclude_if=lambda value: not value)
 
     @property
     def content_features(self) -> frozenset[PcFeature]:
@@ -2938,6 +2941,8 @@ class AgentMessageSpec(PcContent):
             raise ValueError("a message says something, shows an image or names a file")
         if any(len(image.data) > AGENT_IMAGE_DATA for image in self.images):
             raise ValueError(f"an image sent to an agent is at most {AGENT_IMAGE_BYTES // (1024 * 1024)} MiB")
+        if self.own_words and self.origin != "carried":
+            raise ValueError("own_words are said of a carried message alone: a typed one is all his, a relayed one none of it")
         return self
 
 
