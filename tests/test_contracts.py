@@ -490,6 +490,12 @@ def test_a_message_says_words_or_shows_images_and_asks_a_runner_that_takes_them(
     # A conversation's own effort asks only a runner that honours it, and an unset one is never on the wire.
     assert AgentSendRequest(**fields, text="hi", reasoning="medium").needs == {AgentSendRequest.feature, PcFeature.AGENT_REASONING}
     assert "reasoning" not in AgentMessageSpec(text="hi").model_dump(mode="json")
+    # Who wrote it is said only to a runner that reads it; unsaid, it is never on the wire (an older runner still verifies).
+    assert AgentSendRequest(**fields, text="hi", origin="typed").needs == {AgentSendRequest.feature, PcFeature.MESSAGE_ORIGIN}
+    assert "origin" not in AgentMessageSpec(text="hi").model_dump(mode="json") and AgentMessageSpec(text="hi").origin is None
+    assert AgentMessageSpec(text="hi", origin="relayed").model_dump(mode="json")["origin"] == "relayed"
+    with pytest.raises(ValidationError):
+        AgentMessageSpec(text="hi", origin="his")
     # Earlier messages that never reached the agent ask only a runner that replays them; none is never on the wire.
     earlier = (EarlierMessage(id=uuid4(), text="The price changed... Can you still find some others ?"),)
     assert AgentSendRequest(**fields, text="plz", earlier=earlier).needs == {AgentSendRequest.feature, PcFeature.MESSAGE_REPLAY}

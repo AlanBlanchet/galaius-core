@@ -2900,6 +2900,13 @@ class PcContent(WireRequest):
         return frozenset()
 
 
+#: Who wrote a message's `text` (`AgentMessageSpec.origin`), as the server that signs it knows: `typed` the signed-in person
+#: wrote exactly these words; `carried` his words with something the server put around them (turns of an earlier
+#: conversation ahead of them); `relayed` words the server composed or passes on for others (a meeting's prompt and its
+#: attendees' lines).
+MessageOrigin = Literal["typed", "carried", "relayed"]
+
+
 class AgentMessageSpec(PcContent):
     """What the owner says to an agent: his words and the images he attached (pasted, dropped), at least one of the two.
     `images` is left out of the message when empty, so a runner released before it still verifies an image-less request;
@@ -2913,13 +2920,17 @@ class AgentMessageSpec(PcContent):
     #: The effort this conversation runs at from this message on, over its role's (`AgentRevision.reasoning`); None: as it
     #: is. Asked only of a runner saying `PcFeature.AGENT_REASONING`.
     reasoning: ReasoningLevel | None = Field(default=None, exclude_if=lambda value: value is None)
+    #: Who wrote `text` (`MessageOrigin`), inside the signed request: a PC hands on as the person's own words only a
+    #: message saying `typed`. Left out (a server that does not say, a runner released before it): not known to be typed,
+    #: never headed as his. Asked only of a runner saying `PcFeature.MESSAGE_ORIGIN`.
+    origin: MessageOrigin | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
     def content_features(self) -> frozenset[PcFeature]:
         """The runner features what it carries needs: `PcFeature.AGENT_IMAGES` when it shows images, `PcFeature.AGENT_REASONING`
         when it sets its conversation's effort."""
         return frozenset({*((PcFeature.AGENT_IMAGES,) if self.images else ()), *((PcFeature.AGENT_REASONING,) if self.reasoning else ()),
-                          *((PcFeature.AGENT_FILE_PULL,) if self.files else ())})
+                          *((PcFeature.AGENT_FILE_PULL,) if self.files else ()), *((PcFeature.MESSAGE_ORIGIN,) if self.origin else ())})
 
     @model_validator(mode="after")
     def said_or_shown(self) -> Self:
