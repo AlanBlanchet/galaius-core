@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 from typing import get_args
 
-from galaius_core import ModelRelation, ModelTier, tier_of, RelationCriterion, MACHINE_AGENT_REQUESTS, PROJECTS_ROOT, AgentCompactRequest, ContextGauge, TranscriptItem, MachineAgentAnswer, WorkspacePrepareRequest, WorkspaceSpec, AgentMedia, media_key, media_paths, GitRemote, MachineAgentSettings, MachineAgentSettingsChange, ModelChoice, ModelImplementation, ModelTask, format_criteria, model_task_ports, parse_criteria, AGENT_IMAGE_BYTES, AGENT_IMAGES_MAX, AgentMessageSpec, AgentSendRequest, EarlierMessage, FailedMessage, MEDIA_KEY, MACHINE_AGENT_MEDIA, KEPT_FILE_MAX, media_kind
+from galaius_core import ModelRelation, ModelTier, tier_of, RelationCriterion, MACHINE_AGENT_REQUESTS, PROJECTS_ROOT, AgentCompactRequest, ContextGauge, TranscriptItem, MachineAgentAnswer, WorkspacePrepareRequest, WorkspaceSpec, AgentMedia, media_key, media_paths, GitRemote, MachineAgentSettings, MachineAgentSettingsChange, ModelChoice, ModelImplementation, ModelTask, format_criteria, model_task_ports, parse_criteria, AGENT_IMAGE_BYTES, AGENT_IMAGES_MAX, AgentMessageSpec, AgentSendRequest, AgentContinueRequest, EarlierMessage, FailedMessage, MEDIA_KEY, MACHINE_AGENT_MEDIA, KEPT_FILE_MAX, media_kind
 from pydantic import ValidationError
 from galaius_core.identity.sealing import SecretsSeal
 from galaius_core.wire import fitted, internals, internals_from, readable
@@ -496,6 +496,10 @@ def test_a_message_says_words_or_shows_images_and_asks_a_runner_that_takes_them(
     assert AgentMessageSpec(text="hi", origin="relayed").model_dump(mode="json")["origin"] == "relayed"
     with pytest.raises(ValidationError):
         AgentMessageSpec(text="hi", origin="his")
+    # A continued conversation's earlier turns travel apart from his words, never inside them; none is never on the wire.
+    continued = {name: value for name, value in fields.items() if name != "run_id"} | {"session_id": uuid4()}
+    assert "preface" not in AgentContinueRequest(**continued, text="hi").model_dump(mode="json")
+    assert AgentContinueRequest(**continued, text="hi", origin="typed", preface="Earlier: …").model_dump(mode="json")["text"] == "hi"
     # Earlier messages that never reached the agent ask only a runner that replays them; none is never on the wire.
     earlier = (EarlierMessage(id=uuid4(), text="The price changed... Can you still find some others ?"),)
     assert AgentSendRequest(**fields, text="plz", earlier=earlier).needs == {AgentSendRequest.feature, PcFeature.MESSAGE_REPLAY}

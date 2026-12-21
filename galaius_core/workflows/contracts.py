@@ -3383,6 +3383,10 @@ class AgentContinueRequest(MachineAgentRequestBase, AgentMessageSpec, Subscripti
 
     op: Literal["continue"] = "continue"
     session_id: UUID
+    #: Turns of the copies he made of this conversation before, as the server composed them — apart from `text`, which
+    #: stays his own words (`origin`): read only by a PC that continues it as a new copy (one that continues the
+    #: conversation itself already holds them). Left out when empty; with `origin`, of a runner saying `PcFeature.MESSAGE_ORIGIN`.
+    preface: str = Field(default="", exclude_if=lambda value: not value)
     action: ClassVar[bool] = True
     seconds: ClassVar[float] = 135
 
