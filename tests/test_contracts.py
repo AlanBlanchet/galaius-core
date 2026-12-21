@@ -868,7 +868,10 @@ def test_music_and_sounds_are_audio_from_words_and_their_files_show_in_chat(task
 def test_a_kept_file_travels_in_full_parts_each_naming_its_place_in_the_whole(size, offset, part, ok) -> None:
     """A video an agent cut is larger than one answer carries: its PC answers it part by part, each full but the last,
     so a reader joining them by `end` rebuilds the file and never mistakes a short read for its end."""
-    from galaius_core import AgentFile
+    from galaius_core import AgentFile, FileStory
+    assert "story" not in AgentFile.of(b"x", key="0" * 20, offset=0, size=1).model_dump(), "a part with no story reads as before"
+    told = AgentFile.of(b"x", key="0" * 20, offset=0, size=1).model_copy(update={"story": FileStory(maker="run", kept_from="drafts/a.pdf")})
+    assert AgentFile.model_validate_json(told.model_dump_json()).story.kept_from == "drafts/a.pdf"
     key = "0" * 20 + ".mp4"
     if ok:
         answer = AgentFile.of(b"\0" * part, key, offset, size)
