@@ -2711,6 +2711,10 @@ class FileStory(WireModel):
     size: int | None = Field(default=None, ge=0, le=KEPT_FILE_MAX, exclude_if=lambda value: value is None)
     #: The name of the PC that holds its bytes, set by the server where it shows a file; None where it does not know (a token never carries it).
     machine: str | None = Field(default=None, max_length=120, exclude_if=lambda value: value is None)
+    #: Where it was found, as a path under its run's working folder, when a run kept a file it did not make with a file tool
+    #: (keep_file): set by the PC that copied it, never said by the agent. None: a file tool made it, or its PC does not say
+    #: (a token never carries it).
+    kept_from: str | None = Field(default=None, max_length=4096, exclude_if=lambda value: value is None)
 
 
 class HandedFile(WireModel):
@@ -2842,6 +2846,8 @@ class AgentFile(MediaBytes):
     content_type: str = Field(pattern=r"^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$", max_length=127)
     offset: int = Field(default=0, ge=0)
     size: int = Field(ge=0, le=KEPT_FILE_MAX)
+    #: Its story as the PC holds it (who made it, where it was found), with its first part; None: a PC that does not say.
+    story: FileStory | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def one_part(self) -> Self:
@@ -2900,6 +2906,13 @@ class PcContent(WireRequest):
         return frozenset()
 
 
+#: Who wrote a message's `text` (`AgentMessageSpec.origin`), as the server that signs it knows: `typed` the signed-in person
+#: wrote exactly these words; `carried` his words with something the server put around them (the code he selected, the
+#: question he answers: `AgentMessageSpec.own_words` says which are his); `relayed` words the server composed or passes on for others (a meeting's prompt and its
+#: attendees' lines).
+MessageOrigin = Literal["typed", "carried", "relayed"]
+
+
 class AgentMessageSpec(PcContent):
     """What the owner says to an agent: his words and the images he attached (pasted, dropped), at least one of the two.
     `images` is left out of the message when empty, so a runner released before it still verifies an image-less request;
@@ -2913,13 +2926,20 @@ class AgentMessageSpec(PcContent):
     #: The effort this conversation runs at from this message on, over its role's (`AgentRevision.reasoning`); None: as it
     #: is. Asked only of a runner saying `PcFeature.AGENT_REASONING`.
     reasoning: ReasoningLevel | None = Field(default=None, exclude_if=lambda value: value is None)
+    #: Who wrote `text` (`MessageOrigin`), inside the signed request: a PC hands on as the person's own words only a
+    #: message saying `typed`. Left out (a server that does not say, a runner released before it): not known to be typed,
+    #: never headed as his. Asked only of a runner saying `PcFeature.MESSAGE_ORIGIN`.
+    origin: MessageOrigin | None = Field(default=None, exclude_if=lambda value: value is None)
+    #: The words of a `carried` message he wrote himself, exactly, beside the whole (`text`): the only ones a PC hands on as
+    #: his. Left out when empty: none of a carried message's words are known to be his.
+    own_words: str = Field(default="", exclude_if=lambda value: not value)
 
     @property
     def content_features(self) -> frozenset[PcFeature]:
         """The runner features what it carries needs: `PcFeature.AGENT_IMAGES` when it shows images, `PcFeature.AGENT_REASONING`
         when it sets its conversation's effort."""
         return frozenset({*((PcFeature.AGENT_IMAGES,) if self.images else ()), *((PcFeature.AGENT_REASONING,) if self.reasoning else ()),
-                          *((PcFeature.AGENT_FILE_PULL,) if self.files else ())})
+                          *((PcFeature.AGENT_FILE_PULL,) if self.files else ()), *((PcFeature.MESSAGE_ORIGIN,) if self.origin else ())})
 
     @model_validator(mode="after")
     def said_or_shown(self) -> Self:
@@ -2927,6 +2947,8 @@ class AgentMessageSpec(PcContent):
             raise ValueError("a message says something, shows an image or names a file")
         if any(len(image.data) > AGENT_IMAGE_DATA for image in self.images):
             raise ValueError(f"an image sent to an agent is at most {AGENT_IMAGE_BYTES // (1024 * 1024)} MiB")
+        if self.own_words and self.origin != "carried":
+            raise ValueError("own_words are said of a carried message alone: a typed one is all his, a relayed one none of it")
         return self
 
 
@@ -3188,8 +3210,9 @@ class AgentStartRequest(MachineAgentRequestBase, AgentStartSpec, SubscriptionCho
 #: When the agent reads a message sent to its run (`MachineAgentAnswer.reads_at`): `now` it was between
 #: turns and a turn starts on it (asked again: it has read it already); `next_step` the turn running
 #: reads it after its current tool call; `turn_end` it waits until the turn running ends (an agent
-#: that cannot read mid-turn).
-ReadsAt = Literal["now", "next_step", "turn_end"]
+#: that cannot read mid-turn); `editor` the person's own editor holds the conversation open: kept for that process, which
+#: reads it at its next step there (said only to a server that says who wrote it: `AgentMessageSpec.origin`).
+ReadsAt = Literal["now", "next_step", "turn_end", "editor"]
 
 
 class EarlierMessage(WireModel):
@@ -3372,6 +3395,10 @@ class AgentContinueRequest(MachineAgentRequestBase, AgentMessageSpec, Subscripti
 
     op: Literal["continue"] = "continue"
     session_id: UUID
+    #: Turns of the copies he made of this conversation before, as the server composed them — apart from `text`, which
+    #: stays his own words (`origin`): read only by a PC that continues it as a new copy (one that continues the
+    #: conversation itself already holds them). Left out when empty; with `origin`, of a runner saying `PcFeature.MESSAGE_ORIGIN`.
+    preface: str = Field(default="", exclude_if=lambda value: not value)
     action: ClassVar[bool] = True
     seconds: ClassVar[float] = 135
 

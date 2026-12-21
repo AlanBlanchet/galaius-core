@@ -16,9 +16,10 @@ import re
 from typing import Annotated, Literal, Self, get_args
 from secrets import token_hex
 from time import time
+from unicodedata import combining, normalize
 from uuid import UUID, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field, model_validator
 
 #: The only reasons a coordinator may put a question to the owner: an act that cannot be taken back, touches production,
 #: publishes to an audience he does not control, needs a credential he holds, opens a new access, or spends past his cap.
@@ -42,8 +43,47 @@ _INTERNAL_ID = re.compile(r"(?<![#\w])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])(?![0-
 _AGENT_TALK = re.compile(r"\b[a-z]+-(?:engineer|critic|tester|analy[sz]er|manager|strategist|researcher|scientist|modeler|auditor|"
                          r"optimizer|synthesizer|reviewer)\b|\bcommunity agents?\b|\bsub-?agents?\b|\bsous-agents?\b|\bagent's\b|"
                          r"\bcoordinat(?:or|eur)\b", re.IGNORECASE)
+_LINK = re.compile(r"https?://[^\s»)]+")
+#: A cost that says there is none, in the words agents write it.
+_NO_COST = re.compile(r"\s*(?:rien|aucune?|nothing|none|no cost|free|gratuit|sans frais|n/?a|0)\b(?:\s+(?:cost|coût|frais))?[\s.,€$]*$", re.IGNORECASE)
+#: Words of one question, at most: past it he reads it twice.
+QUESTION_WORDS = 30
+#: Characters of what one answer does, at most: it stands under its label, in one short line.
+EFFECT_MAX = 100
+#: An act that only tries our own work (a test written in his space, a guard, a copy checked): never his to answer. Owner
+#: 2026-12-21: « You do understand that these quetions just make no sens for a user ? » (« Je fais un test d'écriture dans ton
+#: Drive pro … ? », « Test seul »). The word « test » alone is no fault: another product's own test mode is his to know.
+_TRY = r"(?:essa(?:i|ie|ies|yer|yé|yée|yons)|test(?:e|er|é|ée|ons|ed|ing|s)?|try|trial)"
+_OURS = re.compile(rf"\b{_TRY}\s+(?:d['’]\s*(?:écriture|suppression|envoi|accès)|de\s+(?:suppression|lecture|renommage)|réel|simulés?|seul(?:ement)?|only|"
+                   rf"(?:(?:le|la|les|l['’]|du|de\s+la|mon|ma|notre|the|our|my|new|of)\s*)*(?:nouve(?:au|lle)\s+|new\s+)?(?:garde(?:-fou)?s?|guards?|correctif|script|fix)\b)"
+                   r"|\b(?:write|writing|delete|deletion|send|sending|dry)[\s-]+(?:test|trial|run)\b"
+                   r"|\b(?:dossier|fichier|document|folder|file)s?\s+(?:d['’]\s*essai|(?:de\s+)?test)\b|\b(?:test|trial)\s+(?:folder|file|document|write)s?\b"
+                   r"|\b(?:garde(?:-fou)?|guard)\b[^.?!]{0,40}\b(?:vérifiée?|essayée?|testée?|checked|verified|tested|tried)\b", re.IGNORECASE)
+#: The words that tell French from English, whatever the sentence is about.
+_FRENCH = frozenset("le la les un une des du de et ou est sont que qui dans sur pour avec pas ne je tu il elle on nous vous ton ta tes mon ma votre vos ce cette ces "
+                    "au aux par plus sans si oui non mais rien être fait lequel laquelle quel quelle c'est l'app d'un d'une".split())
+_ENGLISH = frozenset("the a an and or is are of to in on for with not no do does your you i we they it this that these which what how may can should will from by "
+                     "my our be as at if yes but nothing stays keep".split())
+#: Words that say nothing of what a question is about (`OwnerQuestion.same_thing`).
+_EMPTY = _FRENCH | _ENGLISH | frozenset("oui non aucun aucune faire fais peux peut veux veut comment quoi donc ainsi seul seulement ensuite only then both want need about".split())
+#: The share of the shorter question's words the other must hold for the two to be one question (`OwnerQuestion.same_thing`).
+SAME_SHARE = 0.5
 #: Every answer id is derived in this namespace from its question's id (`OwnerQuestion.answer_id`).
 _ANSWERS = UUID("6f1c2a52-3b0e-4f43-9b39-6a9f1f7d2c11")
+
+
+def spoken(text: str) -> Literal["fr", "en"] | None:
+    """The language `text` is written in, French or English; None when its words do not tell (a name, a number, « OK »)."""
+    words = re.findall(r"[a-zà-ÿ]+(?:['’][a-zà-ÿ]+)?", _LINK.sub(" ", re.sub(r"«[^»]*»|“[^”]*”", " ", text)).casefold())
+    french = sum(word.replace("’", "'") in _FRENCH or re.match(r"(?:l|d|j|qu|n|s|c|m|t)['’]", word) is not None for word in words) + len(re.findall(r"[éèêàùçœîôû]", " ".join(words)))
+    english = sum(word in _ENGLISH for word in words)
+    return None if french == english else "fr" if french > english else "en"
+
+
+def about_our_tests(text: str) -> str | None:
+    """The words of `text` that speak of trying our own work (`_OURS`), None when it does not."""
+    found = _OURS.search(text)
+    return found.group().strip() if found else None
 
 
 def _line(longest: int) -> type[str]:
@@ -62,6 +102,11 @@ class QuestionOption(BaseModel):
     #: older galaius asked (`OwnerQuestion.unclear` requires it of every new one).
     cost: _line(80) | None = None
 
+    @property
+    def shown(self) -> Self:
+        """It as his card shows it: a cost that says there is none (« rien ») is no line (owner 2026-12-21, « Costs you : rien »)."""
+        return self if self.cost is None or _NO_COST.match(self.cost) is None else self.model_copy(update={"cost": None})
+
 
 class QuestionAnswer(BaseModel):
     """What he tapped: an option by its index, or his own words (« Autre », on every card) — exactly one."""
@@ -78,6 +123,11 @@ class QuestionAnswer(BaseModel):
         if (self.option is None) == (self.text is None):
             raise ValueError("an answer is one option or his own words")
         return self
+
+
+#: Why a question is refused when it is not his to answer, and what its agent does instead.
+NOT_HIS = ("not his to answer: our own tests, guards, copies, checks and tools are yours. Check on a copy, never in his files or accounts, decide, "
+           "and say the result in one line; ask only for what he gains or loses")
 
 
 class OwnerQuestion(BaseModel):
@@ -123,17 +173,57 @@ class OwnerQuestion(BaseModel):
         problems = []
         if self.subject is None or len(self.subject.split()) < 2:
             problems.append("subject: name the thing it acts on as he knows it, in a few words (« base preprod du serveur galaius »)")
-        if not self.news and (self.question.count("?") != 1 or not self.question.endswith("?")):
+        if not self.news and (_LINK.sub("", self.question).count("?") != 1 or not self.question.endswith("?")):
             problems.append("question: ask him ONE thing, ending with « ? »")
         for letter, option in zip(QUESTION_LETTERS, self.options):
             if option.cost is None or not any(char.isalnum() for char in option.cost) or "?" in option.cost:
                 problems.append(f"option {letter} cost: what picking it costs him in time or money, « rien » when nothing")
+        if not self.news and (words := len(self.question.split())) > QUESTION_WORDS:
+            problems.append(f"question: {words} words, {QUESTION_WORDS} at most: one short sentence")
+        problems += [f"option {letter} consequence: {len(option.consequence)} characters, {EFFECT_MAX} at most: it stands under the answer, in one short line"
+                     for letter, option in zip(QUESTION_LETTERS, self.options) if len(option.consequence) > EFFECT_MAX]
         said = " ".join([self.subject or "", self.question, self.reason, *(f"{option.label} {option.consequence} {option.cost or ''}" for option in self.options)])
+        if not self.news and (tried := next(filter(None, map(about_our_tests, self._parts)), None)):
+            problems.append(f"{NOT_HIS} (« {tried} »)")
+        languages = {language for part in self._parts if (language := spoken(part))}
+        if len(languages) > 1:
+            problems.append("two languages on one card: write it whole in the one he writes to you")
         if found := _INTERNAL_ID.search(said):
             problems.append(f"« {found.group()} » is an internal id he does not know: name the thing itself (its file, screen, server or account)")
         if found := _AGENT_TALK.search(said):
             problems.append(f"« {found.group()} » is how agents name each other: say what it does for him, in his words")
         return tuple(problems)
+
+    @property
+    def _parts(self) -> tuple[str, ...]:
+        """Its texts as his card shows them, each read alone: an answer is its label and what it does."""
+        return (self.subject or "", self.question, *(f"{option.label}. {option.consequence}" for option in self.options), self.reason)
+
+    @computed_field
+    @property
+    def language(self) -> Literal["fr", "en"] | None:
+        """The language it is written in (`spoken`), None when its words do not tell: every word its card adds is in it."""
+        return spoken(" ".join((self.question, self.subject or "", *(f"{option.label} {option.consequence}" for option in self.options))))
+
+    @property
+    def _about(self) -> frozenset[str]:
+        """What it is about: its subject's, its question's and its answers' own words, folded (accents, endings)."""
+        said = " ".join((self.subject or "", self.question, *(option.label for option in self.options)))
+        plain = "".join(char for char in normalize("NFD", said.casefold()) if not combining(char))
+        return frozenset(word[:5] for word in re.findall(r"[a-z0-9]{3,}", plain) if word not in _EMPTY)
+
+    def same_thing(self, other: "OwnerQuestion") -> bool:
+        """Whether `other` puts the same thing to him in other words: they share `SAME_SHARE` of the shorter one's own words.
+        News and questions are never one another's."""
+        if self.news is not other.news:
+            return False
+        mine, theirs = self._about, other._about
+        return len(mine & theirs) >= max(2, SAME_SHARE * min(len(mine), len(theirs)))
+
+    @property
+    def shown(self) -> Self:
+        """It as every one of his screens shows it (`QuestionOption.shown`)."""
+        return self.model_copy(update={"options": tuple(option.shown for option in self.options)})
 
     @property
     def news(self) -> bool:
@@ -158,3 +248,43 @@ class OwnerQuestion(BaseModel):
             raise ValueError(f"this question has {len(self.options)} options")
         picked = self.options[answer.option]
         return f"{asked} {QUESTION_LETTERS[answer.option]} : {picked.label} ({picked.consequence})"
+
+
+class SettledQuestion(BaseModel):
+    """A question of a run that waits no more, kept on its record: what the next one on the same thing is refused with."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    question: OwnerQuestion
+    at: float = Field(default_factory=time)
+    #: His answer as its run read it (`OwnerQuestion.answer_text`); None: withdrawn, he answered nothing.
+    answer: str | None = None
+
+
+class QuestionRead(BaseModel):
+    """`POST /v1/workspaces/{workspace}/questions/read`: a question not shown yet, read cold by a small model, with what was
+    already put to him in that conversation."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    question: OwnerQuestion
+    earlier: tuple[OwnerQuestion, ...] = Field(default=(), max_length=20)
+
+
+class QuestionVerdict(BaseModel):
+    """What the cold reader says of a question. `fault` None: he can answer it. `not_his`: about our own work; `unclear`: a
+    person outside the work cannot tell what it asks or what he gains or loses; `effect`: an answer's label and what it does
+    disagree; `same`: `earlier[same]` already asked it."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    fault: Literal["not_his", "unclear", "effect", "same"] | None = None
+    #: One line for the asking agent: what to change.
+    why: str = Field(default="", max_length=400)
+    same: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _names_the_earlier(self) -> Self:
+        if (self.fault == "same") != (self.same is not None):
+            raise ValueError("`same` names the earlier question, and only then")
+        return self

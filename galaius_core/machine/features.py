@@ -71,6 +71,8 @@ class PcFeature(StrEnum):
     AGENT_IMAGES = "agent_images"
     #: A message sets its conversation's effort (`AgentMessageSpec.reasoning`).
     AGENT_REASONING = "agent_reasoning"
+    #: A message says who wrote its words (`AgentMessageSpec.origin`): only one the person typed is handed on as his.
+    MESSAGE_ORIGIN = "message_origin"
     #: The files its file tools kept for its runs are served in parts from any offset (`AgentFile`).
     AGENT_FILES = "agent_file_parts"
     #: A message or a start names kept files by key (`AgentMessageSpec.files`): it pulls each from the server's relay and keeps it for the run.

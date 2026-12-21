@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `OwnerQuestion.unclear` refuses what is not the person's to answer (`about_our_tests`: the agent's own tests, guards, copies,
+  checks), a card in two languages, one longer than 30 words or an answer whose effect is longer than one short line; `language`,
+  `same_thing` and `shown` (no « nothing » cost) are read from it. `SettledQuestion`, `QuestionRead` and `QuestionVerdict` carry
+  what a conversation already asked and one cold reading of a question.
 - `PriceUnknown` (`price_unknown`, 409) joins `PaidUseRefusal` and `PaidUseReason`: a paid call to a model its vendor publishes
   no price for is not sent, since its cost could never reach the month the limit holds.
 - `ModelTier` (name + rule) and `AgentCatalogSnapshot.tiers`: an agent whose `criteria` is `@name` (`tier_of`) runs under its

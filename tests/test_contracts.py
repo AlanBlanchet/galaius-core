@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 from typing import get_args
 
-from galaius_core import ModelRelation, ModelTier, tier_of, RelationCriterion, MACHINE_AGENT_REQUESTS, PROJECTS_ROOT, AgentCompactRequest, ContextGauge, TranscriptItem, MachineAgentAnswer, WorkspacePrepareRequest, WorkspaceSpec, AgentMedia, media_key, media_paths, GitRemote, MachineAgentSettings, MachineAgentSettingsChange, ModelChoice, ModelImplementation, ModelTask, format_criteria, model_task_ports, parse_criteria, AGENT_IMAGE_BYTES, AGENT_IMAGES_MAX, AgentMessageSpec, AgentSendRequest, EarlierMessage, FailedMessage, MEDIA_KEY, MACHINE_AGENT_MEDIA, KEPT_FILE_MAX, media_kind
+from galaius_core import ModelRelation, ModelTier, tier_of, RelationCriterion, MACHINE_AGENT_REQUESTS, PROJECTS_ROOT, AgentCompactRequest, ContextGauge, TranscriptItem, MachineAgentAnswer, WorkspacePrepareRequest, WorkspaceSpec, AgentMedia, media_key, media_paths, GitRemote, MachineAgentSettings, MachineAgentSettingsChange, ModelChoice, ModelImplementation, ModelTask, format_criteria, model_task_ports, parse_criteria, AGENT_IMAGE_BYTES, AGENT_IMAGES_MAX, AgentMessageSpec, AgentSendRequest, AgentContinueRequest, EarlierMessage, FailedMessage, MEDIA_KEY, MACHINE_AGENT_MEDIA, KEPT_FILE_MAX, media_kind
 from pydantic import ValidationError
 from galaius_core.identity.sealing import SecretsSeal
 from galaius_core.wire import fitted, internals, internals_from, readable
@@ -490,6 +490,22 @@ def test_a_message_says_words_or_shows_images_and_asks_a_runner_that_takes_them(
     # A conversation's own effort asks only a runner that honours it, and an unset one is never on the wire.
     assert AgentSendRequest(**fields, text="hi", reasoning="medium").needs == {AgentSendRequest.feature, PcFeature.AGENT_REASONING}
     assert "reasoning" not in AgentMessageSpec(text="hi").model_dump(mode="json")
+    # Who wrote it is said only to a runner that reads it; unsaid, it is never on the wire (an older runner still verifies).
+    assert AgentSendRequest(**fields, text="hi", origin="typed").needs == {AgentSendRequest.feature, PcFeature.MESSAGE_ORIGIN}
+    assert "origin" not in AgentMessageSpec(text="hi").model_dump(mode="json") and AgentMessageSpec(text="hi").origin is None
+    assert AgentMessageSpec(text="hi", origin="relayed").model_dump(mode="json")["origin"] == "relayed"
+    with pytest.raises(ValidationError):
+        AgentMessageSpec(text="hi", origin="his")
+    # Of a carried message, the words he wrote himself are said apart; of any other they would contradict its origin.
+    assert AgentMessageSpec(text="hi\n\nSelected line 1", origin="carried", own_words="hi").model_dump(mode="json")["own_words"] == "hi"
+    assert "own_words" not in AgentMessageSpec(text="hi", origin="carried").model_dump(mode="json")
+    for origin in (None, "typed", "relayed"):
+        with pytest.raises(ValidationError):
+            AgentMessageSpec(text="hi", origin=origin, own_words="hi")
+    # A continued conversation's earlier turns travel apart from his words, never inside them; none is never on the wire.
+    continued = {name: value for name, value in fields.items() if name != "run_id"} | {"session_id": uuid4()}
+    assert "preface" not in AgentContinueRequest(**continued, text="hi").model_dump(mode="json")
+    assert AgentContinueRequest(**continued, text="hi", origin="typed", preface="Earlier: …").model_dump(mode="json")["text"] == "hi"
     # Earlier messages that never reached the agent ask only a runner that replays them; none is never on the wire.
     earlier = (EarlierMessage(id=uuid4(), text="The price changed... Can you still find some others ?"),)
     assert AgentSendRequest(**fields, text="plz", earlier=earlier).needs == {AgentSendRequest.feature, PcFeature.MESSAGE_REPLAY}
@@ -868,7 +884,10 @@ def test_music_and_sounds_are_audio_from_words_and_their_files_show_in_chat(task
 def test_a_kept_file_travels_in_full_parts_each_naming_its_place_in_the_whole(size, offset, part, ok) -> None:
     """A video an agent cut is larger than one answer carries: its PC answers it part by part, each full but the last,
     so a reader joining them by `end` rebuilds the file and never mistakes a short read for its end."""
-    from galaius_core import AgentFile
+    from galaius_core import AgentFile, FileStory
+    assert "story" not in AgentFile.of(b"x", key="0" * 20, offset=0, size=1).model_dump(), "a part with no story reads as before"
+    told = AgentFile.of(b"x", key="0" * 20, offset=0, size=1).model_copy(update={"story": FileStory(maker="run", kept_from="drafts/a.pdf")})
+    assert AgentFile.model_validate_json(told.model_dump_json()).story.kept_from == "drafts/a.pdf"
     key = "0" * 20 + ".mp4"
     if ok:
         answer = AgentFile.of(b"\0" * part, key, offset, size)

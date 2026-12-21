@@ -4,7 +4,7 @@ critical set, no internal id; his answer — an option or his own words, on ever
 import pytest
 from pydantic import ValidationError
 
-from galaius_core import OwnerQuestion, QuestionAnswer
+from galaius_core import OwnerQuestion, QuestionAnswer, QuestionVerdict
 
 OPTIONS = ({"label": "Supprimer", "consequence": "la base repart vide", "cost": "1 min de coupure"},
            {"label": "Garder", "consequence": "rien ne change", "cost": "rien"})
@@ -85,3 +85,74 @@ def test_a_concrete_question_is_clear(changes):
 def test_its_answer_id_is_stable_and_its_own():
     first, second = _question(), _question()
     assert first.answer_id == OwnerQuestion.model_validate(first.model_dump(mode="json")).answer_id != second.answer_id
+
+
+# Owner 2026-12-21 « You do understand that these quetions just make no sens for a user ? »: the five cards one conversation put to
+# him in two hours, each about a test of our own (names changed).
+OUR_TESTS = (
+    ("Drive partagé: essai du garde sur ton vrai Drive", "Je peux essayer le garde de suppression sur ton vrai Drive, dans un dossier de test: lequel choisis-tu ?",
+     (("Je crée le dossier de test", "Tu crées un dossier vide, tu me dis son nom, et j'y fais l'essai: rien d'autre n'est touché."), ("Pas d'essai réel", "Le garde reste vérifié seulement sur le Drive simulé."))),
+    ("Drive pro, dossier « Client Martin »", "Veux-tu que je teste le nouveau garde d'écriture sur ton vrai Drive, dans un dossier d'essai que je supprime ensuite ?",
+     (("Oui, dossier d'essai", "Je crée un dossier d'essai, j'y teste l'écriture, puis je le mets à la corbeille."), ("Non, tests simulés seulement", "Le garde reste vérifié par 45 tests sur Drive simulé."))),
+    ("Dossier « Client Martin » sur ton Drive pro", "Les agents peuvent-ils faire un test d'écriture dans le dossier Client Martin de ton Drive pro, et ranger ensuite l'ancien devis aux archives ?",
+     (("Oui, test et archivage", "Un fichier d'essai est créé puis supprimé dans le dossier, et l'ancien devis passe aux archives."), ("Non, rien sur le vrai Drive", "Le garde reste vérifié sur copie seulement."))),
+    ("Dossier du projet Client Martin dans ton Drive pro", "Je fais un test d'écriture dans le dossier Client Martin de ton Drive pro (pas ton Drive perso) ?",
+     (("Oui, test + archivage", "Je crée puis supprime un fichier test dans ce dossier, et je range l'ancien devis."), ("Non", "Rien n'est écrit dans ton Drive."))),
+    ("Dossier Martin dans ton Drive pro : test du garde et archivage du devis", "Je fais un test d'écriture dans ton Drive pro et j'archive le devis MARTIN-01 ?",
+     (("Oui, test et archivage", "Le garde est essayé sur le vrai Drive et le devis passe dans Archives."), ("Test seul", "Le garde est essayé sur le vrai Drive, le devis reste où il est."))),
+)
+
+
+def _asked(subject: str, question: str, options, **changes) -> OwnerQuestion:
+    return _question(subject=subject, question=question, recommended=0, criticality="prod", reason="Écriture dans ton Drive.",
+                     options=[{"label": label, "consequence": what, "cost": "rien"} for label, what in options], **changes)
+
+
+@pytest.mark.parametrize("card", OUR_TESTS)
+def test_a_question_about_our_own_tests_is_not_his(card):
+    assert any("not his to answer" in problem for problem in _asked(*card).unclear())
+
+
+@pytest.mark.parametrize("changes", [
+    pytest.param({"question": "Google garde ton app en mode test : la publier pour que Drive reste connecté ?", "subject": "Accès Google Drive de ton compte pro"}, id="google-test-mode"),
+    pytest.param({"question": "Envoyer le devis à ton client aujourd'hui ?", "subject": "Devis « Tests de matériaux »"}, id="his-own-document"),
+    pytest.param({"question": "Appuyer sur « Publier » sur https://console.example.com/auth?project=1 ?", "subject": "Accès Google Drive"}, id="address-with-a-question-mark"),
+])
+def test_the_word_test_alone_is_no_fault(changes):
+    assert _question(**changes).unclear() == ()
+
+
+@pytest.mark.parametrize(("changes", "fault"), [
+    pytest.param({"question": "Do you want to delete the staging database now?"}, "two languages", id="english-question-french-answers"),
+    pytest.param({"question": "Supprimer la base " + "très " * 30 + "?"}, "at most", id="past-one-short-sentence"),
+])
+def test_a_card_is_one_short_question_in_one_language(changes, fault):
+    assert any(fault in problem for problem in _question(**changes).unclear())
+
+
+def test_the_same_thing_in_other_words_is_the_same_question():
+    """Five runs asked it in two hours: each later one is the same thing as one put before it."""
+    first, *later = [_asked(*card) for card in OUR_TESTS]
+    assert all(any(question.same_thing(earlier) for earlier in [first, *later[:place]]) for place, question in enumerate(later) if place != 1)
+    assert not _question().same_thing(first)
+    assert not _question(criticality="news", options=(), question="La base preprod est supprimée.").same_thing(_question())
+
+
+def test_a_verdict_names_the_earlier_question_only_when_it_is_the_same():
+    assert QuestionVerdict(fault="same", same=0).same == 0
+    for wrong in ({"fault": "same"}, {"fault": "unclear", "same": 0}):
+        with pytest.raises(ValidationError):
+            QuestionVerdict(**wrong)
+
+
+@pytest.mark.parametrize(("cost", "shown"), [("rien", None), ("Rien.", None), ("0 €", None), ("nothing", None), ("aucun frais", None), ("2 minutes", "2 minutes"),
+                                             ("0,15 $ par mois", "0,15 $ par mois"), ("rien aujourd'hui, 9 € en janvier", "rien aujourd'hui, 9 € en janvier"), (None, None)])
+def test_a_cost_of_nothing_is_no_line_on_his_card(cost, shown):
+    options = ({"label": "Oui", "consequence": "c'est fait", "cost": cost}, {"label": "Non", "consequence": "rien ne change", "cost": cost})
+    assert [option.cost for option in _question(options=options).shown.options] == [shown, shown]
+
+
+def test_a_card_says_its_language():
+    assert _question().model_dump(mode="json")["language"] == "fr"
+    assert _question(question="Do you want to delete the old database?", subject="the staging database", options=(
+        {"label": "Yes", "consequence": "the database is empty again", "cost": "nothing"}, {"label": "No", "consequence": "nothing changes", "cost": "nothing"})).language == "en"
