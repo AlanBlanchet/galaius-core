@@ -2711,6 +2711,10 @@ class FileStory(WireModel):
     size: int | None = Field(default=None, ge=0, le=KEPT_FILE_MAX, exclude_if=lambda value: value is None)
     #: The name of the PC that holds its bytes, set by the server where it shows a file; None where it does not know (a token never carries it).
     machine: str | None = Field(default=None, max_length=120, exclude_if=lambda value: value is None)
+    #: Where it was found, as a path under its run's working folder, when a run kept a file it did not make with a file tool
+    #: (keep_file): set by the PC that copied it, never said by the agent. None: a file tool made it, or its PC does not say
+    #: (a token never carries it).
+    kept_from: str | None = Field(default=None, max_length=4096, exclude_if=lambda value: value is None)
 
 
 class HandedFile(WireModel):
@@ -2842,6 +2846,8 @@ class AgentFile(MediaBytes):
     content_type: str = Field(pattern=r"^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$", max_length=127)
     offset: int = Field(default=0, ge=0)
     size: int = Field(ge=0, le=KEPT_FILE_MAX)
+    #: Its story as the PC holds it (who made it, where it was found), with its first part; None: a PC that does not say.
+    story: FileStory | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def one_part(self) -> Self:
