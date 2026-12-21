@@ -3204,8 +3204,9 @@ class AgentStartRequest(MachineAgentRequestBase, AgentStartSpec, SubscriptionCho
 #: When the agent reads a message sent to its run (`MachineAgentAnswer.reads_at`): `now` it was between
 #: turns and a turn starts on it (asked again: it has read it already); `next_step` the turn running
 #: reads it after its current tool call; `turn_end` it waits until the turn running ends (an agent
-#: that cannot read mid-turn).
-ReadsAt = Literal["now", "next_step", "turn_end"]
+#: that cannot read mid-turn); `editor` the person's own editor holds the conversation open: kept for that process, which
+#: reads it at its next step there (said only to a server that says who wrote it: `AgentMessageSpec.origin`).
+ReadsAt = Literal["now", "next_step", "turn_end", "editor"]
 
 
 class EarlierMessage(WireModel):
