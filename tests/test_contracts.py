@@ -444,6 +444,17 @@ def test_a_send_is_signed_as_before_and_its_answer_says_when_it_is_read(reads_at
     assert ("reads_at" in dumped) == (reads_at is not None) and MachineAgentAnswer.model_validate({**dumped, "later": 1}).reads_at == reads_at
 
 
+def test_a_list_hands_on_the_runs_it_has_no_room_for_beside_it_and_says_nothing_when_none() -> None:
+    """A PC's conversations launched more runs than its list holds (3,125 against 200 on one PC, 2026-12-22): the rest
+    travel beside the list (`older`), bounded, never in it; a list with none reads as one from a PC released before."""
+    run = MachineAgentRun(run_id=uuid4(), name="agent-1", provider="claude", status="done", root="dev", started_at=1.0, finished_at=2.0, parent_run_id=uuid4())
+    answer = MachineAgentAnswer(request_id=uuid4(), runs=(run,), older=(run,) * 100)
+    assert MachineAgentAnswer.model_validate(answer.model_dump(mode="json")) == answer
+    assert "older" not in MachineAgentAnswer(request_id=uuid4(), runs=(run,)).model_dump(mode="json")
+    with pytest.raises(ValidationError):
+        MachineAgentAnswer(request_id=uuid4(), older=(run,) * 101)
+
+
 @pytest.mark.parametrize(("text", "paths"), [
     ('{"file_path": "/tmp/run/shot one.PNG", "also": "~/caps/b.jpg"}', ("/tmp/run/shot one.PNG", "~/caps/b.jpg")),
     # The stream's own rendering of a tool input (Read, screenshot, run_actions).

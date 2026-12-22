@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `MachineAgentAnswer.older`: beside `runs` (200 at most), a PC hands on the runs of its conversations the list has no room
+  for, a few per answer and at its own pace, so each one's copy can be taken; left out when none.
 - `OwnerQuestion.unclear` refuses what is not the person's to answer (`about_our_tests`: the agent's own tests, guards, copies,
   checks), a card in two languages, one longer than 30 words or an answer whose effect is longer than one short line; `language`,
   `same_thing` and `shown` (no « nothing » cost) are read from it. `SettledQuestion`, `QuestionRead` and `QuestionVerdict` carry

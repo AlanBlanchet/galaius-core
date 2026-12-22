@@ -5210,6 +5210,11 @@ class MachineAgentAnswer(WireModel):
     session_reason: str = Field(default="", max_length=500)
     sessions: tuple[MachineAgentSession, ...] = Field(default=(), max_length=100)
     runs: tuple[MachineAgentRun, ...] = Field(default=(), max_length=200)
+    #: With `runs`: runs of its conversations `runs` has no room for, a few at a time, each with the runs between it and
+    #: its conversation that `runs` lacks; its PC moves on through them all at its own pace, newest first, then starts
+    #: over. Never shown as its list: what holds each run's copy reads them. Left out when none, so a server released
+    #: before the field still reads the list.
+    older: tuple[MachineAgentRun, ...] = Field(default=(), max_length=100, exclude_if=lambda value: not value)
     #: With `runs`: its conversations started from the web working now and its maximum (None: a PC too old to say).
     web: WebLoad | None = None
     run_id: UUID | None = None
