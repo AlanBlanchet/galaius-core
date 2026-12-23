@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- `OwnerQuestion.unclear` refuses a card that tells a time estimate or an hour (« in 3 hours », « by tomorrow », « soon », « à 18h30 »),
-  the words quoted; a meeting, opening hours, a date or a frequency pass. An option's cost is money or what the person has to do.
-  `times_told`, `without_times` and `asks_time` read the same words in any text.
+- `OwnerQuestion.unclear` refuses a card that tells a time estimate, a day said from today or an hour (« in 3 hours », « soon »,
+  « tomorrow », « this week », « à 18h30 »), the words quoted. The time of a meeting, opening hours, an expiry or a bill passes,
+  the estimate beside it in the same sentence does not; a date or a frequency passes. An option's cost is money or what the
+  person has to do. `times_told`, `without_times` (both take what the text is `about`) and `asks_time` read the same words in any text.
 - `DeviceLogout.approved_by`: a computer's sign-out names the account that had allowed it in, so what the computer keeps for that
   account is given back to it alone when it signs in again; left empty for a key no sign-in issued.
 - `MachineAgentAnswer.older`: beside `runs` (200 at most), a PC hands on the runs of its conversations the list has no room

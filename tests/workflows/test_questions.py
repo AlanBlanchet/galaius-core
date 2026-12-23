@@ -87,8 +87,19 @@ def test_a_concrete_question_is_clear(changes):
     ("Nothing is live yet, more within 3 hours", "3 hours"), ("Each fix waits 15-35 minutes", "15-35 minutes"), ("Live at 1:04 your time", "1:04"),
     ("Corrigé à 18h30", "18h30"), ("The fix reaches you by tomorrow", "by tomorrow"), ("The fix comes soon", "soon"), ("Still open, ETA unknown", "ETA"),
     ("Prêt d'ici demain", "d'ici demain"), ("La suite arrive bientôt", "bientôt"), ("Réponse sous 48h", "48h"), ("Prêt dans deux ou trois jours", "dans deux ou trois jours"),
-    ("Encore une demi-heure de travail", "une demi-heure"), ("C'est fait dans la minute", "dans la minute"), ("La correction est en ligne demain", "en ligne demain"),
+    ("Encore une demi-heure de travail", "une demi-heure"), ("C'est fait dans la minute", "dans la minute"), ("La correction est en ligne demain", "demain"),
     ("Ta réunion est notée. La correction arrive à 18h", "18h"),
+    # a day alone
+    ("The popup works tomorrow", "tomorrow"), ("Two screens were fixed today", "today"), ("More news tonight", "tonight"), ("The phone view comes this week", "this week"),
+    ("The rest is for next week", "next week"), ("La suite demain", "demain"), ("Deux écrans corrigés aujourd'hui", "aujourd'hui"), ("Je regarde ce soir", "ce soir"),
+    ("Le menu arrive cette semaine", "cette semaine"), ("Le reste après-demain", "après-demain"),
+    # an estimate beside a fact of his own
+    ("Your meeting is at 14:00 and the fix lands within 3 hours", "3 hours"), ("The fix takes 2 hours, your meeting is at 14:00", "2 hours"),
+    ("The fix comes in 40 minutes for your meeting at 14:00", "40 minutes"), ("The meeting page is live at 18:30", "18:30"), ("The meeting fix needs an hour", "an hour"),
+    ("The shop closes at 18:00, the new menu is ready tomorrow", "tomorrow"), ("Your domain expires in 3 days, the renewal page works soon", "soon"),
+    ("12 hours billed to Martin, the PDF is done by tomorrow", "by tomorrow"), ("Ta réunion est à 14h et la correction arrive dans 2 heures", "2 heures"),
+    ("La pharmacie ouvre à 9h, le menu est prêt ce soir", "ce soir"), ("Ton nom expire dans 3 jours mais la page prend 45 minutes", "45 minutes"),
+    ("Facturer 12 heures à Martin, le PDF est prêt demain", "demain"), ("La page des factures est corrigée à 18h30", "18h30"), ("Ta réunion est à 14h, le menu revient à 16h", "16h"),
 ])
 def test_a_card_telling_a_time_is_refused_with_its_words(line, told):
     news = {"criticality": "news", "options": (), "recommended": 0, "reason": "OK"}
@@ -101,7 +112,10 @@ def test_a_card_telling_a_time_is_refused_with_its_words(line, told):
 @pytest.mark.parametrize("line", [
     "Ta réunion avec M. Martin est à 14h30", "Your meeting with Martin starts at 2 pm", "La pharmacie est ouverte de 9h à 18h", "The shop closes at 18:00",
     "Ton domaine expire dans 3 jours", "Facturer 12 heures à Martin", "Répondre à Martin le 26 décembre 2026", "Vérifié toutes les 10 minutes",
-    "It costs 60 € an hour", "Version 0.72.2 is live", "The words « within 3 hours » are gone", "Il se ferme as soon as it opens", "Envoyer le devis aujourd'hui",
+    "It costs 60 € an hour", "Version 0.72.2 is live", "The words « within 3 hours » are gone", "Il se ferme as soon as it opens", "You spent 12 € today",
+    "Your meeting with Martin is at 14:00", "Your meeting with Ada and Léo is at 14:00 and lasts one hour", "Your 14:00 meeting is confirmed", "Tomorrow at 2 pm, meeting with Martin",
+    "Today's meeting with Martin is cancelled", "La réunion de demain est annulée", "Demain à 14h : réunion avec Martin", "Ta réunion avec Martin, le fleuriste, est à 14h",
+    "La boutique en ligne est ouverte de 9h à 12h et de 14h à 18h", "The notes are ready for your meeting at 14:00", "Your meeting about the delivery is tomorrow", "Ta carte expire demain", "You asked for it this morning",
     "Support 24h/24", "Le site compte 3 pages, au format 16/9",
 ])
 def test_a_fact_of_his_own_is_no_estimate(line):
@@ -111,6 +125,8 @@ def test_a_fact_of_his_own_is_no_estimate(line):
 def test_the_answers_of_a_question_about_his_meeting_may_name_its_hour():
     moved = _question(subject="Réunion avec Martin", question="On la déplace ?", options=({"label": "Oui, à 15 h", "consequence": "Martin est prévenu", "cost": "rien"}, OPTIONS[1]))
     assert moved.unclear() == ()
+    late = _question(subject="Réunion avec Martin", question="On la déplace ?", options=({"label": "Oui", "consequence": "la page est prête dans 2 heures", "cost": "rien"}, OPTIONS[1]))
+    assert any("« 2 heures »" in problem for problem in late.unclear())
 
 
 def test_its_answer_id_is_stable_and_its_own():
@@ -146,7 +162,7 @@ def test_a_question_about_our_own_tests_is_not_his(card):
 
 @pytest.mark.parametrize("changes", [
     pytest.param({"question": "Google garde ton app en mode test : la publier pour que Drive reste connecté ?", "subject": "Accès Google Drive de ton compte pro"}, id="google-test-mode"),
-    pytest.param({"question": "Envoyer le devis à ton client aujourd'hui ?", "subject": "Devis « Tests de matériaux »"}, id="his-own-document"),
+    pytest.param({"question": "Envoyer le devis à ton client ?", "subject": "Devis « Tests de matériaux »"}, id="his-own-document"),
     pytest.param({"question": "Appuyer sur « Publier » sur https://console.example.com/auth?project=1 ?", "subject": "Accès Google Drive"}, id="address-with-a-question-mark"),
 ])
 def test_the_word_test_alone_is_no_fault(changes):
