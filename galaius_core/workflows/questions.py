@@ -21,6 +21,8 @@ from uuid import UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field, model_validator
 
+from galaius_core.workflows.times import times_told
+
 #: The only reasons a coordinator may put a question to the owner: an act that cannot be taken back, touches production,
 #: publishes to an audience he does not control, needs a credential he holds, opens a new access, or spends past his cap.
 Criticality = Literal["destructive", "prod", "public", "credential", "new_access", "spend_past_cap"]
@@ -98,8 +100,8 @@ class QuestionOption(BaseModel):
 
     label: _line(60)
     consequence: _line(160)
-    #: What picking it costs him, in time or money (« 2 min de coupure », « 0,15 $ », « rien »); None only on a question an
-    #: older galaius asked (`OwnerQuestion.unclear` requires it of every new one).
+    #: What picking it costs him: money, or what he has to do (« 0,15 $ », « tu te reconnectes », « rien »); None only on a
+    #: question an older galaius asked (`OwnerQuestion.unclear` requires it of every new one).
     cost: _line(80) | None = None
 
     @property
@@ -177,7 +179,7 @@ class OwnerQuestion(BaseModel):
             problems.append("question: ask him ONE thing, ending with « ? »")
         for letter, option in zip(QUESTION_LETTERS, self.options):
             if option.cost is None or not any(char.isalnum() for char in option.cost) or "?" in option.cost:
-                problems.append(f"option {letter} cost: what picking it costs him in time or money, « rien » when nothing")
+                problems.append(f"option {letter} cost: what picking it costs him: money, or what he has to do, « rien » when nothing")
         if not self.news and (words := len(self.question.split())) > QUESTION_WORDS:
             problems.append(f"question: {words} words, {QUESTION_WORDS} at most: one short sentence")
         problems += [f"option {letter} consequence: {len(option.consequence)} characters, {EFFECT_MAX} at most: it stands under the answer, in one short line"
@@ -192,12 +194,23 @@ class OwnerQuestion(BaseModel):
             problems.append(f"« {found.group()} » is an internal id he does not know: name the thing itself (its file, screen, server or account)")
         if found := _AGENT_TALK.search(said):
             problems.append(f"« {found.group()} » is how agents name each other: say what it does for him, in his words")
+        if told := self._times_told:
+            problems.append(f"{', '.join(f'« {words} »' for words in told)}: no time estimate nor hour on a card. Say what is done, what is not, what he has to "
+                            "do; his own meeting or opening hours pass, named in the same sentence, and a deadline as its date")
         return tuple(problems)
 
     @property
     def _parts(self) -> tuple[str, ...]:
         """Its texts as his card shows them, each read alone: an answer is its label and what it does."""
         return (self.subject or "", self.question, *(f"{option.label}. {option.consequence}" for option in self.options), self.reason)
+
+    @property
+    def _times_told(self) -> tuple[str, ...]:
+        """The times its card would tell him (`times_told`), an answer's read with what the card is about."""
+        subject = self.subject or ""
+        parts = [(subject, ""), (self.question, subject), (self.reason, subject),
+                 *((f"{option.label}. {option.consequence}. {option.cost or ''}", f"{subject} {self.question}") for option in self.options)]
+        return tuple(dict.fromkeys(words for part, about in parts for words in times_told(part, about)))
 
     @computed_field
     @property

@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 from galaius_core import OwnerQuestion, QuestionAnswer, QuestionVerdict
 
-OPTIONS = ({"label": "Supprimer", "consequence": "la base repart vide", "cost": "1 min de coupure"},
+OPTIONS = ({"label": "Supprimer", "consequence": "la base repart vide", "cost": "tu te reconnectes"},
            {"label": "Garder", "consequence": "rien ne change", "cost": "rien"})
 
 
@@ -80,6 +80,37 @@ def test_a_question_he_could_not_understand_cold_is_unclear(changes):
 ])
 def test_a_concrete_question_is_clear(changes):
     assert _question(**changes).unclear() == ()
+
+
+# Owner 2026-12-23 « Stop talking about time also, you don't have a great notion of it »: each line one his agents wrote, or its French twin.
+@pytest.mark.parametrize(("line", "told"), [
+    ("Nothing is live yet, more within 3 hours", "3 hours"), ("Each fix waits 15-35 minutes", "15-35 minutes"), ("Live at 1:04 your time", "1:04"),
+    ("Corrigé à 18h30", "18h30"), ("The fix reaches you by tomorrow", "by tomorrow"), ("The fix comes soon", "soon"), ("Still open, ETA unknown", "ETA"),
+    ("Prêt d'ici demain", "d'ici demain"), ("La suite arrive bientôt", "bientôt"), ("Réponse sous 48h", "48h"), ("Prêt dans deux ou trois jours", "dans deux ou trois jours"),
+    ("Encore une demi-heure de travail", "une demi-heure"), ("C'est fait dans la minute", "dans la minute"), ("La correction est en ligne demain", "en ligne demain"),
+    ("Ta réunion est notée. La correction arrive à 18h", "18h"),
+])
+def test_a_card_telling_a_time_is_refused_with_its_words(line, told):
+    news = {"criticality": "news", "options": (), "recommended": 0, "reason": "OK"}
+    cards = [_question(**news, question=line), _question(**{**news, "question": "OK", "reason": line}), _question(**{**news, "question": "OK", "subject": line}),
+             *(_question(options=({**OPTIONS[0], part: line}, OPTIONS[1])) for part in ("label", "consequence", "cost"))]
+    for card in cards:
+        assert any(f"« {told} »" in problem and "no time estimate" in problem for problem in card.unclear()), card
+
+
+@pytest.mark.parametrize("line", [
+    "Ta réunion avec M. Martin est à 14h30", "Your meeting with Martin starts at 2 pm", "La pharmacie est ouverte de 9h à 18h", "The shop closes at 18:00",
+    "Ton domaine expire dans 3 jours", "Facturer 12 heures à Martin", "Répondre à Martin le 26 décembre 2026", "Vérifié toutes les 10 minutes",
+    "It costs 60 € an hour", "Version 0.72.2 is live", "The words « within 3 hours » are gone", "Il se ferme as soon as it opens", "Envoyer le devis aujourd'hui",
+    "Support 24h/24", "Le site compte 3 pages, au format 16/9",
+])
+def test_a_fact_of_his_own_is_no_estimate(line):
+    assert not any("no time estimate" in problem for problem in _question(criticality="news", options=(), recommended=0, question=line).unclear())
+
+
+def test_the_answers_of_a_question_about_his_meeting_may_name_its_hour():
+    moved = _question(subject="Réunion avec Martin", question="On la déplace ?", options=({"label": "Oui, à 15 h", "consequence": "Martin est prévenu", "cost": "rien"}, OPTIONS[1]))
+    assert moved.unclear() == ()
 
 
 def test_its_answer_id_is_stable_and_its_own():
