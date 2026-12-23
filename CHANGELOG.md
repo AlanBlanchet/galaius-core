@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `DeviceLogout.approved_by`: a computer's sign-out names the account that had allowed it in, so what the computer keeps for that
+  account is given back to it alone when it signs in again; left empty for a key no sign-in issued.
 - `MachineAgentAnswer.older`: beside `runs` (200 at most), a PC hands on the runs of its conversations the list has no room
   for, a few per answer and at its own pace, so each one's copy can be taken; left out when none.
 - `OwnerQuestion.unclear` refuses what is not the person's to answer (`about_our_tests`: the agent's own tests, guards, copies,

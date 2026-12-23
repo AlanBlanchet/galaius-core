@@ -181,3 +181,6 @@ class DeviceLoginIssued(WireModel):
 class DeviceLogout(WireModel):
     api_key: UUID
     machine: UUID | None
+    #: The account that had allowed the computer in, as `DeviceLoginIssued.approved_by` names it: what the computer keeps for
+    #: it is given back to that account alone. None: the key came from no sign-in, or an older server.
+    approved_by: str | None = None
