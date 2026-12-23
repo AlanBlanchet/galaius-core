@@ -3402,11 +3402,10 @@ class AgentContinueRequest(MachineAgentRequestBase, AgentMessageSpec, Subscripti
     action: ClassVar[bool] = True
     seconds: ClassVar[float] = 135
 
-    @model_validator(mode="after")
-    def no_files_in_an_editor_copy(self) -> Self:
-        if self.files:
-            raise ValueError("a copy of an editor conversation takes no attached file")
-        return self
+    @property
+    def content_features(self) -> frozenset[PcFeature]:
+        """A message's, and `PcFeature.EDITOR_FILES` when it names files: a runner released before refuses the whole message."""
+        return super().content_features | ({PcFeature.EDITOR_FILES} if self.files else frozenset())
 
 
 class AgentLogsRequest(MachineAgentRequestBase):

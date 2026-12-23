@@ -1041,3 +1041,7 @@ def test_a_message_names_kept_files_by_key_and_asks_a_runner_that_pulls_them() -
             AttachedFile(key=key, name=name)
     with pytest.raises(ValidationError):
         AttachedFile(key="../../etc/passwd", name="x")
+    # An editor's conversation takes them too, of a runner that says so.
+    asked = AgentContinueRequest(id=uuid4(), machine={"id": uuid4()}, workspace_id=uuid4(), initiator_account=uuid4(), expires_at=datetime.now(UTC), signature="0" * 64, session_id=uuid4(),
+                                 files=spec.files)
+    assert asked.needs >= {PcFeature.AGENT_FILE_PULL, PcFeature.EDITOR_FILES}

@@ -5004,6 +5004,7 @@
         "agent_reasoning",
         "agent_file_parts",
         "agent_file_pull",
+        "editor_files",
         "machine_tools",
         "screen_view",
         "project_files",
