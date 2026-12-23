@@ -4,7 +4,8 @@
 
 - `OwnerQuestion.unclear` refuses a card that tells a time estimate, a day said from today or an hour (« in 3 hours », « soon »,
   « tomorrow », « this week », « à 18h30 »), the words quoted. The time of a meeting, opening hours, an expiry or a bill passes,
-  the estimate beside it in the same sentence does not; a date or a frequency passes. An option's cost is money or what the
+  the estimate beside it in the same sentence does not; a deadline (« by Monday », « avant le 28 ») is refused, a plain date or a frequency
+  passes. An option's cost is money or what the
   person has to do. `times_told`, `without_times` (both take what the text is `about`) and `asks_time` read the same words in any text.
 - `AgentContinueRequest` takes `files` like any message, asked only of a runner saying `PcFeature.EDITOR_FILES`: a file dropped in
   a conversation of the person's editor reaches it as a kept file.

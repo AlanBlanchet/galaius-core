@@ -93,6 +93,17 @@ def test_a_concrete_question_is_clear(changes):
     ("The popup works tomorrow", "tomorrow"), ("Two screens were fixed today", "today"), ("More news tonight", "tonight"), ("The phone view comes this week", "this week"),
     ("The rest is for next week", "next week"), ("La suite demain", "demain"), ("Deux écrans corrigés aujourd'hui", "aujourd'hui"), ("Je regarde ce soir", "ce soir"),
     ("Le menu arrive cette semaine", "cette semaine"), ("Le reste après-demain", "après-demain"),
+    # a deadline
+    ("The popup is fixed by Monday", "by Monday"), ("The menu is out before the 28th", "before the 28th"), ("The rest by December 28", "by December 28"),
+    ("The page is due Friday", "due Friday"), ("The menu is ready on Monday", "ready on Monday"), ("Done by the end of the month", "by the end of the month"),
+    ("Le popup est corrigé d'ici lundi", "d'ici lundi"), ("Le menu arrive avant le 28", "avant le 28"), ("La page avant le 3 janvier", "avant le 3 janvier"),
+    ("Le menu est prêt pour lundi", "prêt pour lundi"), ("Fini avant la fin du mois", "avant la fin du mois"),
+    ("Your meeting is on Monday, the page works by Friday", "by Friday"), ("Ta réunion est lundi, le menu arrive avant vendredi", "avant vendredi"),
+    # a work, whatever word of his stands beside it
+    ("The Meetings panel opens in 2 hours", "2 hours"), ("The new feature opens in 2 hours", "2 hours"), ("The calendar opens in 2 hours", "2 hours"),
+    ("The menu opens at 18:00", "18:00"), ("The fix for your meeting is in 2 hours", "2 hours"), ("The delivery for your meeting is in 2 hours", "2 hours"),
+    ("Le panneau des réunions ouvre dans 2 heures", "2 heures"), ("L'agenda ouvre dans 2 heures", "2 heures"), ("La fonction est ouverte dans 2 heures", "2 heures"),
+    ("La livraison pour ta réunion est dans 2 heures", "2 heures"), ("L'onglet réunions est ouvert à 18h", "18h"),
     # an estimate beside a fact of his own
     ("Your meeting is at 14:00 and the fix lands within 3 hours", "3 hours"), ("The fix takes 2 hours, your meeting is at 14:00", "2 hours"),
     ("The fix comes in 40 minutes for your meeting at 14:00", "40 minutes"), ("The meeting page is live at 18:30", "18:30"), ("The meeting fix needs an hour", "an hour"),
@@ -116,6 +127,9 @@ def test_a_card_telling_a_time_is_refused_with_its_words(line, told):
     "Your meeting with Martin is at 14:00", "Your meeting with Ada and Léo is at 14:00 and lasts one hour", "Your 14:00 meeting is confirmed", "Tomorrow at 2 pm, meeting with Martin",
     "Today's meeting with Martin is cancelled", "La réunion de demain est annulée", "Demain à 14h : réunion avec Martin", "Ta réunion avec Martin, le fleuriste, est à 14h",
     "La boutique en ligne est ouverte de 9h à 12h et de 14h à 18h", "The notes are ready for your meeting at 14:00", "Your meeting about the delivery is tomorrow", "Ta carte expire demain", "You asked for it this morning",
+    "Your meeting with Martin is on Monday at 14:00", "Your meeting is moved to before Friday", "Send your notes before Monday's meeting", "Your meeting opens in 2 hours",
+    "Your domain expires before the 28th", "Pay the invoice before the 28th", "The quote is for the 28th", "The fix came before the 2nd screen",
+    "Ta réunion avec Martin est avant lundi", "Ta réunion commence dans 2 heures", "Ta réunion est prévue pour lundi", "Payer la facture avant le 28", "Le devis est daté du 28 décembre",
     "Support 24h/24", "Le site compte 3 pages, au format 16/9",
 ])
 def test_a_fact_of_his_own_is_no_estimate(line):

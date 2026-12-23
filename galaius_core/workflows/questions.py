@@ -196,7 +196,7 @@ class OwnerQuestion(BaseModel):
             problems.append(f"« {found.group()} » is how agents name each other: say what it does for him, in his words")
         if told := self._times_told:
             problems.append(f"{', '.join(f'« {words} »' for words in told)}: no time estimate, day nor hour on a card. Say what is done, what is not, what he has to "
-                            "do; the hour of his own meeting, opening hours, expiry or bill passes, and a deadline as its date")
+                            "do; the hour of his own meeting, opening hours, expiry or bill passes")
         return tuple(problems)
 
     @property

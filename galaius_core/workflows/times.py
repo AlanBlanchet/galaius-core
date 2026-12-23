@@ -2,7 +2,7 @@
 reaches him unasked (owner 2026-12-23: « Stop talking about time also, you don't have a great notion of it »): a card holding one
 is refused (`OwnerQuestion.unclear`), a rewritten message leaves it out. A time of a fact of his own is none of these: the hour
 of his meeting, a shop's opening hours, an expiry, billed hours; the estimate beside it in the same sentence still is. Nor is a
-date, a frequency, a rate, or words quoted, in code or in a link."""
+date that is no deadline (« on the 28th », never « by the 28th »), a frequency, a rate, or words quoted, in code or in a link."""
 
 import re
 from bisect import bisect_left, bisect_right
@@ -13,7 +13,18 @@ _COUNT = rf"{_NUMBER}(?:\s?(?:[-–]|to|or|à|ou)\s?{_NUMBER})?"
 _SPAN = r"(?:min(?:ute)?s?|h(?:ou)?rs?|heures?|demi-heures?|quarts? d['’]heure)"
 _DAY = (r"\b(?:today|(?:the day after )?tomorrow|tonight|this (?:afternoon|evening|week|weekend)|next (?:week|month)"
         r"|aujourd['’]hui|(?:après-)?demain|ce (?:soir|week-end)|cet après-midi|cette (?:nuit|semaine)|la semaine prochaine|le mois prochain)\b")
+_MONTH = (r"(?:january|february|march|april|may(?=\s\d)|june|july|august|september|october|november|december"
+          r"|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)")
+_WEEKDAY = r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)"
+#: A rank that names a day, never a thing (« before the 28th », not « before the 2nd screen »).
+_RANK = r"(?=\s*(?:[.,;:!?)»]|$|(?:of|at|and|but|so|or|if|for|to|in|au|et|mais|ou|si|pour)\b))"
+_DATE = (rf"(?:(?:next\s|this\s|le\s)?{_WEEKDAY}(?:\s(?:prochain|\d{{1,2}}\s{_MONTH}))?|{_MONTH}(?:\s\d{{1,2}}(?:st|nd|rd|th)?\b)?|(?:the\s)?\d{{1,2}}(?:st|nd|rd|th)(?:\s(?:of\s)?{_MONTH}|{_RANK})"
+         rf"|(?:the\s|le\s)?\d{{1,2}}(?:er)?\s{_MONTH}|le\s(?:\d{{1,2}}\b(?!\s?[%€])|1er{_RANK})|\d{{4}}-\d\d-\d\d|\d{{1,2}}/\d{{1,2}}(?:/\d{{2,4}})?"
+         r"|the end of (?:the\s)?month|la fin du mois|fin du mois)(?:,?\s20\d\d)?")
+#: A day a work is promised for.
+_DEADLINE = (rf"\b(?:by|before|no later than|d['’]ici(?:\sà|\sau)?|avant|au plus tard|(?:due|ready|planned|prête?s?|prévue?s?)(?:\son|\sfor|\spour)?)\s{_DATE}(?!\w)")
 _ESTIMATE = (
+    rf"{_DEADLINE}|"
     r"\bETAs?\b"
     r"|(?<![\w:./-])(?:[01]?\d|2[0-3])(?::[0-5]\d(?!:?\d)|\s?h(?:\s?[0-5]\d)?\b(?!/))(?:\s?[ap]m\b)?|\b(?:1[0-2]|[1-9])\s?[ap]m\b"
     rf"|\b{_COUNT}\s?(?:more\s|autres\s)?{_SPAN}\b|\b\d+\s?h\b(?!/)"
@@ -22,7 +33,7 @@ _ESTIMATE = (
     r"|\b(?:by|before|d['’]ici|avant)\s(?:tonight|tomorrow|noon|midnight|the end of the (?:day|week)|this (?:afternoon|evening)|ce soir|demain|midi|minuit"
     r"|la fin de la (?:journée|semaine))\b"
     r"|(?<!as )\bsoon\b(?! as)|\bshortly\b|\bbientôt\b|\bsous peu\b|\bd['’]ici peu\b|\bprochainement\b")
-#: An estimate, a day said from today or an hour, English and French.
+#: An estimate, a deadline, a day said from today or an hour, English and French.
 _TIME = re.compile(f"{_ESTIMATE}|{_DAY}", re.IGNORECASE)
 #: What is read as no time at all: quoted words, code, a link, a frequency (« every 10 minutes »), a rate (« 60 € an hour »), what a
 #: day cost (« 12 € today »).
@@ -31,18 +42,26 @@ _ASIDE = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"\n]*\"|`[^`\n]*`|https?://[
                     rf"|(?:\b(?:every|once|twice|times|toutes les)|{_MONEY})\s{_COUNT}\s?{_SPAN}\b|{_MONEY}\s{_DAY}", re.IGNORECASE)
 #: A fact of his own that has a time: his meeting, a place's opening hours, an expiry, a bill.
 _FACT = (r"\b(?:meetings?|appointments?|calendar|call with|opening hours|réunions?|rendez-vous|rdv|agenda|visios?|appel avec|horaires?"
-         r"|open (?:from|until|till)|(?:opens|closes) at|closed|ouvert\w*|ouvre à|ferme à|fermée?s?"
-         r"|expir\w*|renew\w*|renouvel\w*|invoic\w*|billed|factur\w*)\b")
+         r"|expir\w*|renew\w*|renouvel\w*|invoic\w*|billed|factur\w*"
+         r"|(?P<opening>open (?:from|until|till)|(?:opens|closes) at|closed|ouvert\w*|ouvre à|ferme à|fermée?s?))\b")
 _HIS = re.compile(_FACT, re.IGNORECASE)
+#: Where his facts are written, never one by itself: « the calendar opens in 2 hours » is a work.
+_LISTING = re.compile(r"calendar|agenda", re.IGNORECASE)
 #: Work told as moving or finished: a time in its clause is that work's, never his fact's.
 _WORKING = re.compile(
     r"\b(?:live|ready|done|fixed|finish\w*|lands?|landing|ships?|shipped|comes?|coming|arriv\w*|reach\w*|works?|working|takes?|taking|needs?|waits?|back|online"
-    r"|prête?s?|en ligne|corrigée?s?|réparée?s?|fini\w*|termin\w*|livrée?s?|vien\w*|march\w*|fonctionn\w*|prend\w*|prenn\w*|faut|faudra|attend\w*)\b", re.IGNORECASE)
-#: The work itself, named before his fact or right after it (« the fix of the meeting panel », « the meeting fix »).
-_WORK = re.compile(r"\b(?:fix(?:es)?|updates?|builds?|releases?|repairs?|corrections?|correctifs?|mises? à jour|réparations?|versions?)\b", re.IGNORECASE)
-#: The only words that may stand between his fact and its time, or beside a time that goes on from the clause before.
-_LINK_WORD = (r"(?:is|are|starts?|begins?|ends?|lasts?|set|planned|moved|and|then|at|on|from|until|till|to|for|in|the|of"
-              r"|est|sont|a lieu|commence|finit|dure|prévue?s?|déplacée?s?|et|puis|à|de|du|des|le|la|au|dans|pour|jusqu['’]à|jusqu['’]au|d['’])")
+    r"|prête?s?|en ligne|corrigée?s?|réparée?s?|fini\w*|termin\w*|livrée?s?|vien\w*|march(?:e|ent|era|eront)|fonctionne\w*|opens? in|ouvr\w* dans|prend\w*|prenn\w*|faut|faudra|attend\w*)\b", re.IGNORECASE)
+#: The work itself or what is worked on, named before his fact or right after it (« the fix of the meeting panel », « the meeting fix »):
+#: it is the subject there, his fact is not.
+_WORK = re.compile(
+    r"\b(?:fix(?:es)?|updates?|builds?|releases?|repairs?|versions?|features?|deliver(?:y|ies)|panels?|pages?|tabs?|views?|screens?|buttons?|popups?|menus?"
+    r"|corrections?|correctifs?|mises? à jour|réparations?|fonctions?|fonctionnalités?|livraisons?|panneaux?|onglets?|vues?|écrans?|boutons?)\b", re.IGNORECASE)
+#: The only words that may stand between his fact and its time, or beside a time that goes on from the clause before. A place word
+#: ties the two whatever the clause is about (« ready for your meeting at 14:00 »); a verb only when his fact is its subject.
+_PLACE_WORD = r"(?:at|on|from|until|till|to|the|of|à|de|du|des|le|la|au|jusqu['’]à|jusqu['’]au|d['’])"
+_LINK_WORD = (rf"(?:{_PLACE_WORD}|is|are|starts?|begins?|opens?|ends?|lasts?|set|planned|moved|and|then|for|in"
+              r"|est|sont|a lieu|commence|ouvre|finit|dure|prévue?s?|déplacée?s?|et|puis|dans|pour)")
+_PLACED = re.compile(rf"(?:\s|{_PLACE_WORD}(?!\w))*", re.IGNORECASE)
 _LINKS = re.compile(rf"(?:\s|{_LINK_WORD}(?!\w))*", re.IGNORECASE)
 _BEFORE_FACT = re.compile(rf"(?:['’]s)?\s{_FACT}", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"(?<!\bM)(?<!\bMr)(?<!\bDr)(?<!\bMrs)[.;!?](?=\s|$)|\n")
@@ -67,17 +86,24 @@ def _told_in(sentence: str, about_his: bool) -> Iterator[re.Match[str]]:
     begun = [time.start() for time in times]
     outside = _TIME.sub(lambda time: "0" * len(time.group()), sentence)  # « before tomorrow », « 1 or 2 hours »: no clause ends inside a time
     cuts = [0, *(cut.start() for cut in _CLAUSE_END.finditer(outside)), len(sentence)]
-    clauses = [(sentence[start:end], times[bisect_left(begun, start):bisect_left(begun, end)]) for start, end in zip(cuts, cuts[1:])]
-    facts, linked = [fact.end() for fact in _HIS.finditer(sentence)], 0  # where a time linked to his fact, or to its time, may start from
-    waiting, before = about_his, about_his or (len(clauses) > 1 and _his_own(clauses[1][0]))
-    for clause, inside in clauses:
+    clauses = [(start, sentence[start:end], times[bisect_left(begun, start):bisect_left(begun, end)]) for start, end in zip(cuts, cuts[1:])]
+    facts, subjects, linked = [], [], 0  # where a time tied to his fact may start from, whether that fact is its clause's subject, where its last time ended
+    waiting, before = about_his, about_his or (len(clauses) > 1 and _his_own(clauses[1][1]))
+    for start, clause, inside in clauses:
+        work = _WORK.search(clause)
+        for fact in _HIS.finditer(clause):
+            subject = work is None or fact.start() < work.start()
+            if _LISTING.fullmatch(fact.group()) is None and (subject or fact["opening"] is None):
+                facts.append(start + fact.end())
+                subjects.append(subject)
         named = _his_own(clause)
         bare = bool(inside) and re.fullmatch(rf"(?:[\s,:()–—-]|{_LINK_WORD}(?!\w))*", _TIME.sub(" ", clause), re.IGNORECASE) is not None
-        his = named or (before if bare else waiting and _WORKING.search(clause) is None and _WORK.search(clause) is None)
+        his = named or (before if bare else waiting and _WORKING.search(clause) is None and work is None)
         for time in inside:
             earlier = bisect_right(facts, time.start())
-            near = max(linked, facts[earlier - 1] if earlier else 0)
-            if near and _LINKS.match(sentence, near).end() >= time.start() or _BEFORE_FACT.match(sentence, time.end()):
+            fact = facts[earlier - 1] if earlier else 0
+            near, links = (linked, _LINKS) if linked >= fact else (fact, _LINKS if subjects[earlier - 1] else _PLACED)
+            if near and links.match(sentence, near).end() >= time.start() or _BEFORE_FACT.match(sentence, time.end()):
                 linked, named = time.end(), True
             elif not his:
                 yield time
