@@ -22,6 +22,7 @@ from uuid import UUID, uuid5
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field, model_validator
 
 from galaius_core.wire import WireRequest
+from galaius_core.workflows.contracts import FILE_KEY
 from galaius_core.workflows.times import times_told
 
 #: The only reasons a coordinator may put a question to the owner: an act that cannot be taken back, touches production,
@@ -34,6 +35,8 @@ CRITICALITIES: tuple[Criticality, ...] = get_args(Criticality)
 NEWS = "news"
 #: Questions one run may leave open at once: a fourth is refused until he answers one.
 OPEN_MAX = 3
+#: Files one news may come with.
+NEWS_FILES_MAX = 20
 #: How an option is named on its button and in his answer, in order.
 QUESTION_LETTERS = "ABCD"
 #: An internal id (a run, commit or question id): it names nothing he knows, so no new question carries one. A hex word of 8+
@@ -133,6 +136,16 @@ NOT_HIS = ("not his to answer: our own tests, guards, copies, checks and tools a
            "and say the result in one line; ask only for what he gains or loses")
 
 
+class NewsFile(BaseModel):
+    """A file a news comes with, kept under `key` for the run that tells it: what his page lists and opens."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    key: str = Field(pattern=FILE_KEY)
+    name: str = Field(min_length=1, max_length=200)
+    size: int | None = Field(default=None, ge=0)
+
+
 class OwnerQuestion(BaseModel):
     """A critical question of one run, as its card shows it and its record keeps it. A record an older galaius wrote reads too
     (no `subject` nor costs, an `allow_custom` key it ignores): its card still shows and takes his answer. What a NEW
@@ -153,6 +166,8 @@ class OwnerQuestion(BaseModel):
     criticality: Criticality | Literal["news"]
     #: A news item's link to open (https), if any.
     link: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=r"^https://\S+$")] | None = None
+    #: What a news item comes with, in its agent's order.
+    files: tuple[NewsFile, ...] = Field(default=(), exclude_if=lambda value: not value)
     #: Why this one cannot be decided without him, in one line.
     reason: _line(160)
 
@@ -178,6 +193,8 @@ class OwnerQuestion(BaseModel):
             problems.append("subject: name the thing it acts on as he knows it, in a few words (« base preprod du serveur galaius »)")
         if not self.news and (_LINK.sub("", self.question).count("?") != 1 or not self.question.endswith("?")):
             problems.append("question: ask him ONE thing, ending with « ? »")
+        if len(self.files) > NEWS_FILES_MAX:
+            problems.append(f"files: {len(self.files)}, {NEWS_FILES_MAX} at most in one news")
         for letter, option in zip(QUESTION_LETTERS, self.options):
             if option.cost is None or not any(char.isalnum() for char in option.cost) or "?" in option.cost:
                 problems.append(f"option {letter} cost: what picking it costs him: money, or what he has to do, « rien » when nothing")
@@ -233,6 +250,10 @@ class OwnerQuestion(BaseModel):
             return False
         mine, theirs = self._about, other._about
         return len(mine & theirs) >= max(2, SAME_SHARE * min(len(mine), len(theirs)))
+
+    def brings_more(self, other: "OwnerQuestion") -> bool:
+        """Whether it comes with a file `other` did not: the same news told again is then told, in `other`'s place."""
+        return not {file.key for file in self.files} <= {file.key for file in other.files}
 
     @property
     def shown(self) -> Self:

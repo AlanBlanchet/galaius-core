@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `OwnerQuestion.files` (`NewsFile`: `key`, `name`, `size`; at most `NEWS_FILES_MAX`): the kept files a news item comes with, left out
+  when none. `OwnerQuestion.brings_more` says whether a news told again comes with a file the earlier one did not.
 - `QuestionOption` ignores a field it does not know, as the `OwnerQuestion` holding it does: a question whose answers carry a field
   a newer release added is read, no longer dropped. `QuestionAnswer` and `QuestionRead`, which only a client sends, are `WireRequest`s
   (an unknown field stays refused).

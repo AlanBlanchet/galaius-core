@@ -217,3 +217,24 @@ def test_a_card_says_its_language():
     assert _question().model_dump(mode="json")["language"] == "fr"
     assert _question(question="Do you want to delete the old database?", subject="the staging database", options=(
         {"label": "Yes", "consequence": "the database is empty again", "cost": "nothing"}, {"label": "No", "consequence": "nothing changes", "cost": "nothing"})).language == "en"
+
+
+def _file(number: int) -> dict:
+    return {"key": f"{number:020x}.pdf", "name": f"Chart {number}.pdf", "size": 1024 + number}
+
+
+def test_a_news_carries_its_files_and_one_without_reads_as_before():
+    """What an older reader keeps and an older writer said: `files` is left out when there are none, a field a newer one adds is ignored."""
+    plain = _question(criticality="news", options=(), question="The charts are ready.")
+    assert plain.files == () and "files" not in plain.model_dump(mode="json")
+    ten = _question(criticality="news", options=(), question="The charts are ready.", files=[{**_file(number), "later": 1} for number in range(10)])
+    assert OwnerQuestion.model_validate_json(ten.model_dump_json()) == ten and [file.name for file in ten.files][:2] == ["Chart 0.pdf", "Chart 1.pdf"]
+    assert not any("files" in problem for problem in ten.unclear())
+    assert any("21, 20 at most" in problem for problem in ten.model_copy(update={"files": tuple(ten.files) * 2 + ten.files[:1]}).unclear())
+    assert ten.brings_more(plain) and not plain.brings_more(ten) and not ten.brings_more(ten)
+
+
+@pytest.mark.parametrize("key", ["../../.ssh/id_rsa", "0123", f"{1:020x}.pdf/..", ""])
+def test_a_news_file_is_named_by_its_key_alone(key):
+    with pytest.raises(ValidationError):
+        _question(criticality="news", options=(), files=[{**_file(1), "key": key}])
