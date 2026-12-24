@@ -35,6 +35,8 @@ CRITICALITIES: tuple[Criticality, ...] = get_args(Criticality)
 NEWS = "news"
 #: Questions one run may leave open at once: a fourth is refused until he answers one.
 OPEN_MAX = 3
+#: Characters of a news told at length, at most: one page he reads in a sitting.
+EXPLANATION_MAX = 4000
 #: Files one news may come with.
 NEWS_FILES_MAX = 20
 #: How an option is named on its button and in his answer, in order.
@@ -166,6 +168,9 @@ class OwnerQuestion(BaseModel):
     criticality: Criticality | Literal["news"]
     #: A news item's link to open (https), if any.
     link: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=r"^https://\S+$")] | None = None
+    #: A news item told at length, line breaks kept: what it is about, what it changes for him, what he has to do. Read on its page; his
+    #: devices ring with `question` alone.
+    explanation: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=EXPLANATION_MAX)] | None = Field(default=None, exclude_if=lambda value: value is None)
     #: What a news item comes with, in its agent's order.
     files: tuple[NewsFile, ...] = Field(default=(), exclude_if=lambda value: not value)
     #: Why this one cannot be decided without him, in one line.
@@ -202,7 +207,7 @@ class OwnerQuestion(BaseModel):
             problems.append(f"question: {words} words, {QUESTION_WORDS} at most: one short sentence")
         problems += [f"option {letter} consequence: {len(option.consequence)} characters, {EFFECT_MAX} at most: it stands under the answer, in one short line"
                      for letter, option in zip(QUESTION_LETTERS, self.options) if len(option.consequence) > EFFECT_MAX]
-        said = " ".join([self.subject or "", self.question, self.reason, *(f"{option.label} {option.consequence} {option.cost or ''}" for option in self.options)])
+        said = " ".join([self.subject or "", self.question, self.reason, self.explanation or "", *(f"{option.label} {option.consequence} {option.cost or ''}" for option in self.options)])
         if not self.news and (tried := next(filter(None, map(about_our_tests, self._parts)), None)):
             problems.append(f"{NOT_HIS} (« {tried} »)")
         languages = {language for part in self._parts if (language := spoken(part))}
@@ -220,13 +225,13 @@ class OwnerQuestion(BaseModel):
     @property
     def _parts(self) -> tuple[str, ...]:
         """Its texts as his card shows them, each read alone: an answer is its label and what it does."""
-        return (self.subject or "", self.question, *(f"{option.label}. {option.consequence}" for option in self.options), self.reason)
+        return (self.subject or "", self.question, *(f"{option.label}. {option.consequence}" for option in self.options), self.reason, self.explanation or "")
 
     @property
     def _times_told(self) -> tuple[str, ...]:
         """The times its card would tell him (`times_told`), an answer's read with what the card is about."""
         subject = self.subject or ""
-        parts = [(subject, ""), (self.question, subject), (self.reason, subject),
+        parts = [(subject, ""), (self.question, subject), (self.reason, subject), (self.explanation or "", subject),
                  *((f"{option.label}. {option.consequence}. {option.cost or ''}", f"{subject} {self.question}") for option in self.options)]
         return tuple(dict.fromkeys(words for part, about in parts for words in times_told(part, about)))
 
@@ -252,8 +257,9 @@ class OwnerQuestion(BaseModel):
         return len(mine & theirs) >= max(2, SAME_SHARE * min(len(mine), len(theirs)))
 
     def brings_more(self, other: "OwnerQuestion") -> bool:
-        """Whether it comes with a file `other` did not: the same news told again is then told, in `other`'s place."""
-        return not {file.key for file in self.files} <= {file.key for file in other.files}
+        """Whether it comes with a file `other` did not, or explains what `other` only said: the same news told again is then told, in
+        `other`'s place."""
+        return not {file.key for file in self.files} <= {file.key for file in other.files} or (self.explanation is not None and other.explanation is None)
 
     @property
     def shown(self) -> Self:

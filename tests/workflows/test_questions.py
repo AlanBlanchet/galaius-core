@@ -238,3 +238,19 @@ def test_a_news_carries_its_files_and_one_without_reads_as_before():
 def test_a_news_file_is_named_by_its_key_alone(key):
     with pytest.raises(ValidationError):
         _question(criticality="news", options=(), files=[{**_file(1), "key": key}])
+
+
+@pytest.mark.parametrize(("explanation", "refused"), [
+    pytest.param("What it is: ten looks for the site.\n\nWhat it changes: one becomes the site's.\n\nWhat you do: open them, answer with a number.", None, id="plain"),
+    pytest.param("It will be ready tomorrow.", "tomorrow", id="a-time"),
+    pytest.param("The backend-engineer wrote it.", "backend-engineer", id="agent-talk"),
+    pytest.param("See commit 9530592a1c.", "9530592a1c", id="an-id"),
+    pytest.param("Les dix chartes sont prêtes, tu en gardes une pour le site.", "two languages", id="another-language"),
+])
+def test_a_news_told_at_length_is_held_to_the_same_words(explanation, refused):
+    """Owner 2026-12-24: « I also don't understand the point sometimes... The agent is required to be very clear and pedagogue »."""
+    short = _question(criticality="news", options=(), subject="Graphic charts of the site", question="The charts are ready.", reason="You pick the one to build.")
+    news = short.model_copy(update={"explanation": explanation})
+    said = " ".join(news.unclear())
+    assert not said if refused is None else refused in said
+    assert news.brings_more(short) and not short.brings_more(news) and not news.brings_more(news) and "explanation" not in short.model_dump()
