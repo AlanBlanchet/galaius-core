@@ -189,7 +189,7 @@ wheels = [
 
 [[package]]
 name = "galaius-core"
-version = "0.92.2"
+version = "0.92.3"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
