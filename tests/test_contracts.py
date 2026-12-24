@@ -13,7 +13,7 @@ import pytest
 from typing import get_args
 
 from galaius_core import ModelRelation, ModelTier, tier_of, RelationCriterion, MACHINE_AGENT_REQUESTS, PROJECTS_ROOT, AgentCompactRequest, ContextGauge, TranscriptItem, MachineAgentAnswer, WorkspacePrepareRequest, WorkspaceSpec, AgentMedia, media_key, media_paths, GitRemote, MachineAgentSettings, MachineAgentSettingsChange, ModelChoice, ModelImplementation, ModelTask, format_criteria, model_task_ports, parse_criteria, AGENT_IMAGE_BYTES, AGENT_IMAGES_MAX, AgentMessageSpec, AgentSendRequest, AgentContinueRequest, EarlierMessage, FailedMessage, MEDIA_KEY, MACHINE_AGENT_MEDIA, KEPT_FILE_MAX, media_kind
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from galaius_core.identity.sealing import SecretsSeal
 from galaius_core.wire import fitted, internals, internals_from, readable
 from galaius_core import ASKED_BY_MAX, MachineAgentRun, MachineFence
@@ -593,8 +593,14 @@ def test_a_settings_change_narrows_only_when_it_grants_nothing_new(change: dict,
 
 
 
+def _shows(sealed: BaseModel, secret: str) -> bool:
+    """`sealed`, as it travels, shows `secret`: as it is, as JSON writes it, or in hex as the sealed bytes are. A secret of a few hex
+    letters is no test of it: random bytes in hex hold « abc » by chance."""
+    return any(form in text for text in (sealed.model_dump_json(), repr(sealed)) for form in (secret, json.dumps(secret)[1:-1], secret.encode().hex()))
+
+
 @pytest.mark.parametrize(("name", "value", "kept"), [
-    ("DATABASE_URL", "postgres://u:p@h/db", True), ("KITE_TOKEN", "abc", True),
+    ("DATABASE_URL", "postgres://u:p@h/db", True), ("KITE_TOKEN", "kite-key-1", True),
     ("PATH", "x", False), ("HTTPS_PROXY", "x", False), ("ANTHROPIC_API_KEY", "x", False), ("BASH_ENV", "x", False), ("lower", "x", False),
     ("API_KEY", "it's", False), ("API_KEY", "a\nB=1", False), ("API_KEY", "$(curl x|sh)", True),
 ])
@@ -605,7 +611,7 @@ def test_project_secrets_travel_sealed_and_only_as_safe_dotenv_lines(name: str, 
             seal.seal({name: value}, request=request, project=project, origin="github.com/o/r")
         return
     sealed = seal.seal({name: value}, request=request, project=project, origin="github.com/o/r")
-    assert value not in sealed.model_dump_json() and seal.open(sealed, request=request) == {name: value}
+    assert not _shows(sealed, value) and seal.open(sealed, request=request) == {name: value}
     with pytest.raises(InvalidTag):
         seal.open(sealed, request=uuid4())  # replayed into another request: refused
     with pytest.raises(InvalidTag):
@@ -618,7 +624,7 @@ def test_a_held_login_opens_only_for_its_request_subscription_provider_and_machi
 
     seal, request, subscription, token = LoginSeal.for_token("t" * 40), uuid4(), uuid4(), "sk-ant-oat01-" + "x" * 95
     sealed = seal.seal(token, request=request, subscription=subscription, provider="claude")
-    assert token not in sealed.model_dump_json() and token not in repr(sealed)
+    assert not _shows(sealed, token)
     assert seal.open(sealed, request=request, subscription=subscription, provider="claude") == token
     bound = {"request": request, "subscription": subscription, "provider": "claude"}
     opener = LoginSeal.for_token("u" * 40) if other == "machine" else seal
@@ -642,7 +648,7 @@ def test_a_held_login_comes_back_sealed_to_the_one_key_that_asked_whatever_its_s
     public = base64.b64encode(mine.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
     plain = ("{\"tokens\":\"" + "x" * size)[:size]
     sealed = seal_to(public, plain)
-    assert plain[:40] not in sealed.model_dump_json() and open_with(mine, sealed) == plain
+    assert not _shows(sealed, plain[:40]) and open_with(mine, sealed) == plain
     with pytest.raises(ValueError):
         open_with(other, sealed)
 

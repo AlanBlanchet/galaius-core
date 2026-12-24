@@ -21,6 +21,7 @@ from uuid import UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field, model_validator
 
+from galaius_core.wire import WireRequest
 from galaius_core.workflows.times import times_told
 
 #: The only reasons a coordinator may put a question to the owner: an act that cannot be taken back, touches production,
@@ -96,7 +97,9 @@ def _line(longest: int) -> type[str]:
 class QuestionOption(BaseModel):
     """One answer he can tap: what it is, what happens for him when he picks it, and what that costs him."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    #: Read back with its question from a PC's record (`OwnerQuestion`): a field a newer galaius adds is ignored, never the loss of
+    #: the whole card.
+    model_config = ConfigDict(frozen=True, extra="ignore")
 
     label: _line(60)
     consequence: _line(160)
@@ -110,10 +113,8 @@ class QuestionOption(BaseModel):
         return self if self.cost is None or _NO_COST.match(self.cost) is None else self.model_copy(update={"cost": None})
 
 
-class QuestionAnswer(BaseModel):
+class QuestionAnswer(WireRequest):
     """What he tapped: an option by its index, or his own words (« Autre », on every card) — exactly one."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
 
     option: int | None = Field(default=None, ge=0, lt=len(QUESTION_LETTERS))
     #: His own words, as typed or spoken: line breaks kept (the card's box takes Shift+Enter), whole at any length (owner
@@ -274,11 +275,9 @@ class SettledQuestion(BaseModel):
     answer: str | None = None
 
 
-class QuestionRead(BaseModel):
+class QuestionRead(WireRequest):
     """`POST /v1/workspaces/{workspace}/questions/read`: a question not shown yet, read cold by a small model, with what was
     already put to him in that conversation."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
 
     question: OwnerQuestion
     earlier: tuple[OwnerQuestion, ...] = Field(default=(), max_length=20)

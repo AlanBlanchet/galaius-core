@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `QuestionOption` ignores a field it does not know, as the `OwnerQuestion` holding it does: a question whose answers carry a field
+  a newer release added is read, no longer dropped. `QuestionAnswer` and `QuestionRead`, which only a client sends, are `WireRequest`s
+  (an unknown field stays refused).
 - A contract (`WireModel`) first used by two threads at once is built once: the second waits for it. Before, that read could fail on a
   missing `__pydantic_core_schema__`, or come back as a bare `WireModel` without its own fields.
 - `OwnerQuestion.unclear` refuses a card that tells a time estimate, a day said from today or an hour (« in 3 hours », « soon »,
