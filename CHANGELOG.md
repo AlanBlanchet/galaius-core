@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A contract (`WireModel`) first used by two threads at once is built once: the second waits for it. Before, that read could fail on a
+  missing `__pydantic_core_schema__`, or come back as a bare `WireModel` without its own fields.
 - `OwnerQuestion.unclear` refuses a card that tells a time estimate, a day said from today or an hour (« in 3 hours », « soon »,
   « tomorrow », « this week », « à 18h30 »), the words quoted. The time of a meeting, opening hours, an expiry or a bill passes,
   the estimate beside it in the same sentence does not; a deadline (« by Monday », « avant le 28 ») is refused, a plain date or a frequency

@@ -13,6 +13,7 @@ stores such a client's write through `ContractView.carry`.
 """
 
 import re
+import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -251,6 +252,18 @@ class WireModel(BaseModel):
     #: every galaius process (the CLI, each agent's MCP server, each Stop hook) imports them, most using a handful:
     #: building them all at import was ~0.5 s of CPU per process (`tests/test_wire.py` pins the setting).
     model_config = ConfigDict(extra="allow", frozen=True, defer_build=True)
+
+    #: One contract is built at a time, whichever threads use it first. One lock for all: a contract's build builds those it holds.
+    _building: ClassVar[threading.RLock] = threading.RLock()
+
+    @classmethod
+    def model_rebuild(cls, *, force: bool = False, raise_errors: bool = True, _parent_namespace_depth: int = 2, _types_namespace: Mapping[str, Any] | None = None) -> bool | None:
+        """Pydantic's own, which every first use goes through and which is not safe between threads: a second one took away what the
+        first had just built, so a read failed on a missing attribute or came back as a bare `WireModel`. Here the second waits,
+        then finds the contract built."""
+        with cls._building:
+            return super().model_rebuild(force=force, raise_errors=raise_errors, _types_namespace=_types_namespace,
+                                         _parent_namespace_depth=_parent_namespace_depth and _parent_namespace_depth + 1)  # this frame
 
     @model_validator(mode="before")
     @classmethod

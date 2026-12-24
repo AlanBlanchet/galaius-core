@@ -1,14 +1,18 @@
 """Direction-decided strictness over every contract, and older-release projection."""
 
+import contextlib
 import hashlib
 import importlib
 import json
 import pkgutil
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel, ValidationError, create_model
+from pydantic_core import core_schema
 
 import galaius_core
 from galaius_core import AgentCatalogSnapshot, AgentGraphUpdate, AgentRevision, PromptExecutionRef, PromptKey, PromptRevision, WorkflowNode, WorkflowRevision
@@ -169,3 +173,32 @@ def test_a_contract_builds_its_validator_when_first_validated_not_at_import(mode
     """Every galaius process imports ~500 contracts and uses a handful: building them at import cost ~0.5 s of CPU each
     (`WireModel.model_config`: `defer_build`), owner 2026-11-23 « it always feels laggy and slow »."""
     assert model.model_config.get("defer_build") is True
+
+
+def test_two_threads_at_a_contracts_first_use_build_it_once() -> None:
+    """2026-12-24: a server's start failed on `no attribute '__pydantic_core_schema__'`; the same race read a record back as a bare `WireModel`.
+    One thread was building the contract while another took what it had built away to build it again."""
+    built, both_inside = [], threading.Barrier(2)
+
+    class Slow:
+        @classmethod
+        def __get_pydantic_core_schema__(cls, _source, _handler):
+            built.append(cls)
+            with contextlib.suppress(threading.BrokenBarrierError):
+                both_inside.wait(timeout=0.5)  # met only when a second thread builds too
+            return core_schema.any_schema()
+
+    Contract = create_model("Contract", __base__=WireModel, slow=(Slow, None), name=(str, ...))
+    with ThreadPoolExecutor(2) as pool:
+        read = list(pool.map(Contract.model_validate_json, ['{"name": "a"}'] * 2))
+    assert [type(one) for one in read] == [Contract] * 2 and built == [Slow]
+
+
+def test_a_contract_rebuilt_by_name_reads_the_types_beside_the_call() -> None:
+    class Holder(WireModel):
+        held: "Held"
+
+    class Held(WireModel):
+        name: str
+
+    assert Holder.model_rebuild() is True and Holder.model_validate({"held": {"name": "a"}}).held == Held(name="a")
