@@ -565,7 +565,7 @@ def test_a_checkout_origin_is_reported_without_its_credentials(configured: str, 
     ("galaius:projets/../.galaius", False), ("galaius/../.galaius", False), ("other:projets", False),
 ])
 def test_a_request_names_the_projects_root_by_its_token_never_a_hidden_path(root: str, named: bool) -> None:
-    spec = {"root": root, "name": "aino"}
+    spec = {"root": root, "name": "kite"}
     if named:
         assert WorkspaceSpec.model_validate(spec).root == root
     else:
@@ -594,7 +594,7 @@ def test_a_settings_change_narrows_only_when_it_grants_nothing_new(change: dict,
 
 
 @pytest.mark.parametrize(("name", "value", "kept"), [
-    ("DATABASE_URL", "postgres://u:p@h/db", True), ("AINO_TOKEN", "abc", True),
+    ("DATABASE_URL", "postgres://u:p@h/db", True), ("KITE_TOKEN", "abc", True),
     ("PATH", "x", False), ("HTTPS_PROXY", "x", False), ("ANTHROPIC_API_KEY", "x", False), ("BASH_ENV", "x", False), ("lower", "x", False),
     ("API_KEY", "it's", False), ("API_KEY", "a\nB=1", False), ("API_KEY", "$(curl x|sh)", True),
 ])
@@ -675,7 +675,7 @@ def test_a_held_sign_in_names_its_subscription_and_asks_a_pc_that_holds_logins()
     assert "held" not in AgentProgramInstallRequest.model_validate({**base, "subscription_id": str(uuid4())}).model_dump()
 
 
-@pytest.mark.parametrize("name", ["aino", "a" * 64, "x." + "b" * 62])
+@pytest.mark.parametrize("name", ["kite", "a" * 64, "x." + "b" * 62])
 def test_every_name_a_taken_project_folder_tries_is_a_folder_name(name: str) -> None:
     tried = list(WorkspaceSpec.candidates(name))
     assert tried[0] == name and tried[-1].endswith("-99") and len(set(tried)) == WorkspaceSpec.TRIES and all(len(each) <= 64 for each in tried)
