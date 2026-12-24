@@ -75,8 +75,8 @@ def test_a_question_he_could_not_understand_cold_is_unclear(changes):
     pytest.param({}, id="the-example"),
     pytest.param({"question": "Payer 15000fcfa pour le serveur ?"}, id="amount-and-unit"),
     pytest.param({"subject": "couleur #ffaa0033 du bouton"}, id="css-colour"),
-    pytest.param({"subject": "facture 2026ac1 de Scaleway"}, id="invoice-ref"),
-    pytest.param({"question": "Quelle clé pyannote.ai Arthur utilise-t-il sur son PC Windows ?", "subject": "clé pyannote.ai du PC d'Arthur"}, id="owner-example-3"),
+    pytest.param({"subject": "facture 2031bd4 de Fournil Exemple"}, id="invoice-ref"),
+    pytest.param({"question": "Quelle clé example.ai Camille utilise-t-elle sur son PC Windows ?", "subject": "clé example.ai du PC de Camille"}, id="named-key-and-pc"),
 ])
 def test_a_concrete_question_is_clear(changes):
     assert _question(**changes).unclear() == ()
@@ -176,7 +176,7 @@ def test_a_question_about_our_own_tests_is_not_his(card):
 
 @pytest.mark.parametrize("changes", [
     pytest.param({"question": "Google garde ton app en mode test : la publier pour que Drive reste connecté ?", "subject": "Accès Google Drive de ton compte pro"}, id="google-test-mode"),
-    pytest.param({"question": "Envoyer le devis à ton client ?", "subject": "Devis « Tests de matériaux »"}, id="his-own-document"),
+    pytest.param({"question": "Envoyer le devis à ton client ?", "subject": "Devis « Tests de couleurs »"}, id="his-own-document"),
     pytest.param({"question": "Appuyer sur « Publier » sur https://console.example.com/auth?project=1 ?", "subject": "Accès Google Drive"}, id="address-with-a-question-mark"),
 ])
 def test_the_word_test_alone_is_no_fault(changes):
