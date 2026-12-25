@@ -56,9 +56,8 @@ _ROUTE_CHARGE: dict[str, ChargeKind] = {
 #: token of its own).
 LOCAL_PROVIDERS = frozenset({"self_hosted", "openai_compatible", "ollama", "vllm"})
 
-#: The ceiling a workspace that never set one gets. The owner named 10 €; every provider price in
-#: this system is quoted in USD, and $10 is the STRICTER reading of his number — never a silent
-#: currency conversion at an invented rate.
+#: The ceiling a workspace that never set one gets, in USD like every provider price in this system:
+#: never a silent currency conversion at an invented rate.
 DEFAULT_MONTHLY_CAP_USD = 10.0
 
 
