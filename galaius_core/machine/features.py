@@ -122,6 +122,8 @@ class PcFeature(StrEnum):
     #: A conversation's copy sends what its files gained since the copy the server holds (`AgentExportRequest.since`), in parts of the
     #: size asked; on a line paid by the byte it waits for the usual one, unless its owner is waiting for it.
     COPY_GROWS = "agent_copy_grows"
+    #: A read asked again is answered by what changed since the answer the server names as the one it holds (`Repeated`).
+    ANSWER_SINCE = "agent_answer_since"
 
 
 @dataclass(frozen=True, slots=True)
