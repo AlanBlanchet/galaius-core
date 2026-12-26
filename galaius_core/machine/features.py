@@ -119,6 +119,9 @@ class PcFeature(StrEnum):
     PEER_BROKER = "peer_broker"
     #: It tries one subscription with a fixed prompt and says what came of it (`AgentTryRequest`, `SubscriptionTried`).
     SUBSCRIPTION_TRY = "subscription_try"
+    #: A conversation's copy sends what its files gained since the copy the server holds (`AgentExportRequest.since`), in parts of the
+    #: size asked; on a line paid by the byte it waits for the usual one, unless its owner is waiting for it.
+    COPY_GROWS = "agent_copy_grows"
 
 
 @dataclass(frozen=True, slots=True)

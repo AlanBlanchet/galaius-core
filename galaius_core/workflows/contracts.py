@@ -4124,10 +4124,12 @@ class WorkspaceArchive(WireModel):
     size: int = Field(ge=1, le=WORKSPACE_ARCHIVE_MAX_BYTES)
     digest: str = Field(pattern=r"^[0-9a-f]{64}$")
     files: int = Field(ge=0, le=WORKSPACE_COPY_MAX_FILES)
+    #: The bytes of each part but the last.
+    part: int = Field(default=WORKSPACE_TRANSFER_PART, ge=64 * 1024, le=WORKSPACE_TRANSFER_PART, exclude_if=lambda value: value == WORKSPACE_TRANSFER_PART)
 
     @property
     def parts(self) -> int:
-        return -(-self.size // WORKSPACE_TRANSFER_PART)
+        return -(-self.size // self.part)
 
     #: The server's routes for one transfer, under the machine's own token: `PUT` / `GET` one part,
     #: `POST` the `WorkspaceUpload` that ends it.
@@ -4304,6 +4306,49 @@ class RunPack(WireModel):
     folder: FolderState | None = None
 
 
+class FileStart(WireModel):
+    """The first `size` bytes of file `name` of a conversation's copy, their sha256 `digest`."""
+
+    name: str = Field(min_length=1, max_length=1024)
+    size: int = Field(ge=0, le=RUN_PACK_MAX_BYTES)
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class CopySince(WireModel):
+    """What a conversation's copy starts from (`AgentExportRequest.since`): the files the server holds of it. The PC sends a file's new
+    bytes alone where its own begins with those, checked by their size and digest, the whole file where it does not. `part`: the bytes
+    of each part, small, so a line that drops loses little. `now`: its owner waits for this copy (he takes the conversation on another
+    computer), so it goes on any line; else it waits for one not paid by the byte."""
+
+    held: tuple[FileStart, ...] = Field(default=(), max_length=RUN_PACK_MAX_FILES)
+    part: int = Field(default=1024**2, ge=64 * 1024, le=WORKSPACE_TRANSFER_PART)
+    now: bool = False
+
+
+class GrownFile(FileStart):
+    """A file of the copy as it is now, whole (`size`, `digest`); the archive's member of that name holds its bytes from `start` on, and
+    is left out when there are none."""
+
+    start: int = Field(ge=0, le=RUN_PACK_MAX_BYTES)
+    #: When it was last written there.
+    at: int = Field(default=0, ge=0)
+
+
+class PackGrowth(WireModel):
+    """The first member (`NAME`) of the archive a copy with `since` sends, an xz'd tar: which files differ from what the server holds,
+    those it holds that are `gone` there, and the files and bytes of the whole conversation once both are applied, checked by the server
+    against what it then has. Never applied by halves: one file that does not come out as said here, and the next copy is whole."""
+
+    NAME: ClassVar[str] = "growth.json"
+
+    session: UUID
+    folder: FolderState | None = None
+    files: tuple[GrownFile, ...] = Field(max_length=RUN_PACK_MAX_FILES)
+    gone: tuple[str, ...] = Field(default=(), max_length=RUN_PACK_MAX_FILES)
+    count: int = Field(ge=1, le=RUN_PACK_MAX_FILES)
+    size: int = Field(ge=0, le=RUN_PACK_MAX_BYTES)
+
+
 class CarriedRun(WireModel):
     """A conversation as the SERVER knows it, handed to the PC receiving it (`AgentImportRequest`): that PC builds its
     record from this and its own settings, taking from the archive only what is shown (status, times, last words,
@@ -4331,11 +4376,13 @@ class AgentExportRequest(MachineAgentRequestBase):
     archive is a gzip'd tar of plain files: `run/<id>.*` (its record, streams, messages and images) and `session/<path>`
     (its CLI session's files below that CLI's session folder, left out when they are gone here and its program writes
     them again from its stream); never a credential, never a link. Its turns here go on as before: only a later
-    `AgentReleaseRequest` naming another PC ends them. Refused `under_way` while it works or waits for its owner."""
+    `AgentReleaseRequest` naming another PC ends them. Refused `under_way` while it works or waits for its owner. With
+    `since` (`PcFeature.COPY_GROWS`), the archive holds only what the server lacks (`PackGrowth`)."""
 
     op: Literal["agent_export"] = "agent_export"
     run_id: UUID
     transfer: UUID
+    since: CopySince | None = Field(default=None, exclude_if=lambda value: value is None)
     action: ClassVar[bool] = True
     seconds: ClassVar[float] = 60
     feature: ClassVar[PcFeature] = PcFeature.RUN_HOLD
