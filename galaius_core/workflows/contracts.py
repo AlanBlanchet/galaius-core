@@ -4383,6 +4383,9 @@ class AgentExportRequest(MachineAgentRequestBase):
     run_id: UUID
     transfer: UUID
     since: CopySince | None = Field(default=None, exclude_if=lambda value: value is None)
+    #: What the answer's `detail` says, without a measure, when that PC still has the copy it was asked under `transfer` before: it goes on
+    #: with that one from the first part the server lacks.
+    GOES_ON: ClassVar[str] = "goes on"
     action: ClassVar[bool] = True
     seconds: ClassVar[float] = 60
     feature: ClassVar[PcFeature] = PcFeature.RUN_HOLD
