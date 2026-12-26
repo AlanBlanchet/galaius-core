@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `Repeated`: an answer read again crosses as what changed since the one its reader holds, checked by digest (`PcFeature.ANSWER_SINCE`).
+- `AgentExportRequest.since` (`CopySince`), `PackGrowth`, `WorkspaceArchive.part`: a conversation's copy sends only what its files gained
+  since the copy the server holds, in small parts, and goes on when asked again under its transfer (`PcFeature.COPY_GROWS`).
 - `OwnerQuestion.files` (`NewsFile`: `key`, `name`, `size`; at most `NEWS_FILES_MAX`): the kept files a news item comes with, left out
   when none. `OwnerQuestion.explanation` (at most `EXPLANATION_MAX` characters): the same news told at length, held to the same words
   as the rest of the card. `OwnerQuestion.brings_more` says whether a news told again comes with a file, or an explanation, the
