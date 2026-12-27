@@ -83,6 +83,8 @@ class PcFeature(StrEnum):
     MACHINE_TOOLS = "machine_tools"
     #: Its screen is watched, and driven, from the web (`ScreenDesk`).
     SCREEN = "screen_view"
+    #: Its owner turns screen sharing off from the web (`ScreenOffRequest`).
+    SCREEN_OFF = "screen_off"
     #: A project folder's files are shown to the web, read-only (`ProjectFilesBase`).
     PROJECT_FILES = "project_files"
     #: A file not shown as text is read as raw bytes, part by part (`ProjectFileBytesRequest`).

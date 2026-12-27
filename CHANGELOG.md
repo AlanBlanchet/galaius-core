@@ -5,6 +5,8 @@
 - `Account.look`, `AccountUpdate.look` (`AccountLook`): the look an account chose, the same on every device it signs in on; left out until
   one is chosen. A reader takes any name, an update only a known one. `ContractView.carry` takes an older release's partial update whole:
   a field it leaves out as `MISSING` resets nothing.
+- `ScreenOffRequest` (`PcFeature.SCREEN_OFF`): a computer's owner turns its screen sharing off from the web, never on; `ScreenOffReason` gains
+  `off_from_web`. `ScreenReadiness.off_from_web` and `.icon` say what that computer offers: the off, and the icon that asks there to turn it on.
 - `PlaceAcceptRequest`: a computer's owner applies, from the web, the exact changes he read (`PcFeature.PLACE_ACCEPT`); `ReviewRefusal` says why
   nothing was applied. `PlaceReviewRequest.after` reads a long review page by page, `MachinePlaceReview.whole` and `runs_by_itself` say what
   only the computer accepts, `MachineReviewFile.binary` names a file that is not text.
