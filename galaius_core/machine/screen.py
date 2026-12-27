@@ -508,6 +508,8 @@ class ScreenReadiness(WireModel):
     pending: int = 0
     #: Its owner turns sharing off from the web (`ScreenOffRequest`); never on.
     off_from_web: bool = False
+    #: It shows Galaius's icon, whose « Screen sharing » row asks there whether to turn it on.
+    icon: bool = False
     #: Its identity key (raw P-256, base64url) a browser pins and checks `ScreenOpened.proof` with.
     identity: str = ""
     #: The page origin its offers must come from, and the WebAuthn relying party it checks.
