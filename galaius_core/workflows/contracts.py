@@ -32,7 +32,7 @@ from galaius_core.tools.files import CREATE_FILE, CREATE_FILE_TYPES, KEEP_FILE, 
 from galaius_core.media import MEDIA_TOOLS
 from galaius_core.tools.machine import MACHINE_TOOLS, MachineToolName, MachineToolState
 from galaius_core.machine.screen import ScreenOpenBody, ScreenOpened, ScreenOpenRefusal, ScreenReadiness
-from galaius_core.machine.places import PlaceLevel, place_path, PlacePath, FolderPath, MachinePlaceChange, MachinePlaceEntry, MachinePlaceReview, MachinePlacesView
+from galaius_core.machine.places import PlaceLevel, place_path, PlacePath, FolderPath, MachinePlaceChange, MachinePlaceEntry, MachinePlaceReview, MachinePlacesView, MachineScriptFolder, MachineScriptText
 from galaius_core.machine.features import PcFeature
 from galaius_core.machine.peer.placed import PlacedBy
 
@@ -3685,6 +3685,34 @@ class PlaceAcceptRequest(MachineAgentRequestBase):
     feature: ClassVar[PcFeature] = PcFeature.PLACE_ACCEPT
 
 
+class ScriptFoldersRequest(MachineAgentRequestBase):
+    """The folders a Script step may run a file from (`ScriptFolder`)."""
+
+    op: Literal["script_folders"] = "script_folders"
+    feature: ClassVar[PcFeature] = PcFeature.SCRIPT_FOLDERS
+
+
+class ScriptFolderRequest(MachineAgentRequestBase):
+    """Add or remove ONE script folder, never the whole list (two pages would erase each other's). Added only when it is a real
+    folder of the home folder, apart from every folder agents write or start in (`ScriptPlaceRefusal`); it gives no right to run."""
+
+    op: Literal["script_folder"] = "script_folder"
+    path: PlacePath
+    add: bool
+    action: ClassVar[bool] = True
+    feature: ClassVar[PcFeature] = PcFeature.SCRIPT_FOLDERS
+
+
+class ScriptTextRequest(MachineAgentRequestBase):
+    """The whole text of one file of a script folder, as pinned (`ScriptFile.file_digest`), for its owner to read before he
+    allows it; refused when it changed, or cannot be shown whole (`ScriptPlaceRefusal`)."""
+
+    op: Literal["script_text"] = "script_text"
+    path: str = Field(min_length=1, max_length=1024)
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    feature: ClassVar[PcFeature] = PcFeature.SCRIPT_FOLDERS
+
+
 class PlaceDiscardRequest(MachineAgentRequestBase):
     """Drop a review's staged writes (nothing reaches the folder)."""
 
@@ -4642,6 +4670,15 @@ class ScreenStatusRequest(MachineAgentRequestBase):
     feature: ClassVar[PcFeature] = PcFeature.SCREEN
 
 
+class ScreenOffRequest(MachineAgentRequestBase):
+    """Turn this PC's screen sharing off, a live view included, and say what it is now (`ScreenReadiness`). It only
+    closes: no passkey, a replay closes again, and an off its owner said AT the PC keeps its own reason."""
+
+    op: Literal["screen_off"] = "screen_off"
+    action: ClassVar[bool] = True
+    feature: ClassVar[PcFeature] = PcFeature.SCREEN_OFF
+
+
 class ScreenOpenRequest(MachineAgentRequestBase, ScreenOpenBody):
     """Open a session of this PC's screen for an offer its owner's passkey signed. The machine's
     signature on this request only says the server sent it; the PC opens nothing unless the
@@ -4659,11 +4696,11 @@ MachineAgentRequest = Annotated[
     AgentFoldersRequest | AgentRunsRequest | AgentTailRequest | AgentStartRequest | AgentSendRequest | AgentStopRequest
     | AgentCompactRequest | AgentOptionsRequest | AgentAnswerRequest | AgentSessionsRequest | AgentContinueRequest | AgentLogsRequest
     | AgentSettingsRequest | PlacesRequest | PlaceLevelRequest | PlaceCancelRequest | PlaceBrowseRequest
-    | PlaceReviewsRequest | PlaceReviewRequest | PlaceAcceptRequest | PlaceDiscardRequest | WorkspacePrepareRequest | WorkspaceCreateRequest | WorkspacePackRequest | WorkspacesRequest | AgentMediaRequest
+    | PlaceReviewsRequest | PlaceReviewRequest | PlaceAcceptRequest | PlaceDiscardRequest | ScriptFoldersRequest | ScriptFolderRequest | ScriptTextRequest | WorkspacePrepareRequest | WorkspaceCreateRequest | WorkspacePackRequest | WorkspacesRequest | AgentMediaRequest
     | AgentExportRequest | AgentImportRequest | AgentReleaseRequest
     | AgentProgramsRequest | AgentProgramInstallRequest | AgentSignOutRequest | AgentSignInCodeRequest | AgentAllowanceRequest | AgentMoveRequest
     | AgentHeldTakeRequest | AgentHeldPutRequest | AgentRetractRequest | AgentTryRequest
-    | AgentToolsRequest | AgentToolInstallRequest | ScreenStatusRequest | ScreenOpenRequest | ProjectFilesRequest | ProjectFileRequest | ProjectFindRequest | ProjectFileBytesRequest,
+    | AgentToolsRequest | AgentToolInstallRequest | ScreenStatusRequest | ScreenOffRequest | ScreenOpenRequest | ProjectFilesRequest | ProjectFileRequest | ProjectFindRequest | ProjectFileBytesRequest,
     Field(discriminator="op"),
 ]
 MACHINE_AGENT_REQUESTS: TypeAdapter[MachineAgentRequest] = TypeAdapter(MachineAgentRequest)
@@ -5022,6 +5059,12 @@ ProjectFileRefusalCode = Literal["secret", "unchecked", "sealed", "text", "busy"
 #: it, `runs_by_itself` it holds files an editor, git or an agent runs later, `pc_only` the folder opens on this PC only.
 ReviewRefusalCode = Literal["gone", "working", "blocked", "digest", "folder_changed", "folder_closed", "not_whole", "runs_by_itself", "pc_only"]
 
+#: Why a PC changes no script folder, or shows no script. A folder: `in_use` agents write or start there (`folder`), `outside_home`,
+#: `gone` it is no real folder, `never` a hidden name or a credential store, `already`, `full` 32 already, `web_off` its owner
+#: takes no order from the web. A script: `changed` it is no longer the one picked, `gone`, `closed` in no script folder, `never`,
+#: `not_text`, `too_long` for the web to show whole.
+ScriptPlaceRefusalCode = Literal["in_use", "outside_home", "gone", "never", "already", "full", "web_off", "changed", "closed", "not_text", "too_long"]
+
 
 class AgentRefusal(Reasoned[ReasonT], Generic[ReasonT]):
     """A PC's refusal of an agent request, typed: one kind of `MachineRefusal`. Each reason is one
@@ -5139,6 +5182,14 @@ class ReviewRefusal(Reasoned[ReviewRefusalCode]):
     file: str = Field(default="", max_length=1024, exclude_if=lambda value: not value)
 
 
+class ScriptPlaceRefusal(Reasoned[ScriptPlaceRefusalCode]):
+    """A PC's refusal to change a script folder or to show a script, typed: one kind of `MachineRefusal`."""
+
+    kind: Literal["script_place"] = "script_place"
+    #: `in_use`: the folder agents write or start in.
+    folder: str = Field(default="", max_length=1024, exclude_if=lambda value: not value)
+
+
 class ScreenRefusal(Reasoned[ScreenOpenRefusal]):
     """A PC's refusal to open a view of its screen, typed (`ScreenOpenRefusal`): one kind of `MachineRefusal`."""
 
@@ -5147,7 +5198,7 @@ class ScreenRefusal(Reasoned[ScreenOpenRefusal]):
 
 #: Why a PC refused a request, typed for the page to word from one `(kind, reason)` table in its reader's language (the PC
 #: cannot know it); `MachineAgentAnswer.error` keeps the PC's English sentence for the logs.
-MachineRefusal = Annotated[AgentRefusals | SubscriptionRefusals | ScreenRefusal | ProjectFileRefusal | ReviewRefusal | OwnFault, Field(discriminator="kind")]
+MachineRefusal = Annotated[AgentRefusals | SubscriptionRefusals | ScreenRefusal | ProjectFileRefusal | ReviewRefusal | ScriptPlaceRefusal | OwnFault, Field(discriminator="kind")]
 
 
 #: What a party refuses, typed once (`Refused`): the reason, for its reader to word in its own language (the refusing party
@@ -5260,6 +5311,10 @@ class ReviewRefused(Refused[ReviewRefusal]):
     """A review a PC does not apply, its reason a `ReviewRefusalCode`: nothing was written."""
 
 
+class ScriptPlaceRefused(Refused[ScriptPlaceRefusal]):
+    """A script folder a PC does not change, or a script it does not show: nothing changed."""
+
+
 class AgentRefused(Refused[AgentRefusals]):
     """An agent request a PC refuses (or this server for it), its reason one of `AgentRefusals`."""
 
@@ -5335,6 +5390,10 @@ class MachineAgentAnswer(WireModel):
     browse: tuple[MachinePlaceEntry, ...] = Field(default=(), max_length=500)
     #: `place_reviews` / `place_review` (its diff in `lines`).
     reviews: tuple[MachinePlaceReview, ...] = Field(default=(), max_length=100)
+    #: `script_folders`, and `script_folder` (the folders after the change).
+    script_folders: tuple[MachineScriptFolder, ...] | None = Field(default=None, max_length=32, exclude_if=lambda value: value is None)
+    #: `script_text`.
+    script: MachineScriptText | None = Field(default=None, exclude_if=lambda value: value is None)
     #: `workspaces` / `workspace_prepare`: the project folders asked of this PC, newest first.
     workspaces: tuple[MachineWorkspaceJob, ...] = Field(default=(), max_length=50)
     #: `folders` naming a folder: the repository that folder is a checkout of (credentials dropped).

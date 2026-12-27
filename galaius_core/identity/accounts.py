@@ -16,6 +16,9 @@ WorkspaceRole = Literal["owner", "admin", "member", "viewer"]
 #: personal workspace converts to a company one way (`POST .../convert-to-company`).
 WorkspaceKind = Literal["personal", "company"]
 
+#: The looks an account can choose, by the names the web app gives them; `today` is the one it wears when none was chosen.
+AccountLook = Literal["today", "blocks", "mosaic"]
+
 EMAIL_PATTERN = r"^[^\s@]+@[^\s@]+\.[^\s@]+$"
 
 
@@ -25,11 +28,15 @@ class Account(WireModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     locale: Locale
     verified: bool
+    look: str | None = None
+    """The look the account chose (`AccountLook`), the same on every device it signs in on; `None`: never chosen. Read as any
+    text: a name a newer release added reaches an older reader, which keeps the look it has."""
 
 
 class AccountUpdate(WireRequest):
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     locale: Locale | MISSING = MISSING
+    look: AccountLook | MISSING = MISSING
 
 
 class Bootstrap(WireModel):

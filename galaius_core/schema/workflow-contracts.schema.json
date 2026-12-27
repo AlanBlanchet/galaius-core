@@ -5025,6 +5025,7 @@
         "agent_copy_grows",
         "agent_answer_since",
         "place_accept",
+        "script_folders",
         "lent_places"
       ],
       "title": "PcFeature",

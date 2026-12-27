@@ -88,6 +88,16 @@ def test_account_update_distinguishes_omitted_locale_from_invalid_null() -> None
     assert schema["properties"]["locale"] == {"$ref": "#/$defs/Locale"} and schema["$defs"]["Locale"]["enum"] == ["en", "fr"]
 
 
+def test_an_account_keeps_the_look_it_chose_and_reads_one_a_newer_release_named() -> None:
+    account = dict(account_id=uuid4(), email="reader@example.com", locale="en", verified=True)
+    assert Account(**account).look is None
+    assert Account(**account, look="a-look-added-later").look == "a-look-added-later"
+    assert AccountUpdate(look="blocks").model_dump(exclude_unset=True) == {"look": "blocks"}
+    for refused in ("a-look-added-later", "", None):
+        with pytest.raises(ValidationError):
+            AccountUpdate(look=refused)
+
+
 def test_prompt_revision_rejects_content_digest_mismatch() -> None:
     with pytest.raises(ValidationError, match="digest does not match"):
         PromptRevision(
