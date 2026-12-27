@@ -256,6 +256,7 @@ SCREEN_ACTS_MAX = 64
 ScreenOffReason = Literal[
     "sharing_off",      # its switch is off: never on, `galaius screen off`, or its hours ran out
     "stopped_here",     # Stop on its badge, or Ctrl+Alt+Shift+S
+    "off_from_web",     # its owner turned it off from the web, not at the computer
 ]
 ScreenOpenRefusal = Literal[
     "sharing_off",      # its switch is off
@@ -505,6 +506,8 @@ class ScreenReadiness(WireModel):
     passkeys: tuple[ScreenPasskey, ...] = ()
     #: Passkeys offered that wait for `galaius screen trust` at the computer.
     pending: int = 0
+    #: Its owner turns sharing off from the web (`ScreenOffRequest`); never on.
+    off_from_web: bool = False
     #: Its identity key (raw P-256, base64url) a browser pins and checks `ScreenOpened.proof` with.
     identity: str = ""
     #: The page origin its offers must come from, and the WebAuthn relying party it checks.

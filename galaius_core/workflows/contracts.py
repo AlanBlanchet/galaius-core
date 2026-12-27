@@ -4642,6 +4642,15 @@ class ScreenStatusRequest(MachineAgentRequestBase):
     feature: ClassVar[PcFeature] = PcFeature.SCREEN
 
 
+class ScreenOffRequest(MachineAgentRequestBase):
+    """Turn this PC's screen sharing off, a live view included, and say what it is now (`ScreenReadiness`). It only
+    closes: no passkey, a replay closes again, and an off its owner said AT the PC keeps its own reason."""
+
+    op: Literal["screen_off"] = "screen_off"
+    action: ClassVar[bool] = True
+    feature: ClassVar[PcFeature] = PcFeature.SCREEN_OFF
+
+
 class ScreenOpenRequest(MachineAgentRequestBase, ScreenOpenBody):
     """Open a session of this PC's screen for an offer its owner's passkey signed. The machine's
     signature on this request only says the server sent it; the PC opens nothing unless the
@@ -4663,7 +4672,7 @@ MachineAgentRequest = Annotated[
     | AgentExportRequest | AgentImportRequest | AgentReleaseRequest
     | AgentProgramsRequest | AgentProgramInstallRequest | AgentSignOutRequest | AgentSignInCodeRequest | AgentAllowanceRequest | AgentMoveRequest
     | AgentHeldTakeRequest | AgentHeldPutRequest | AgentRetractRequest | AgentTryRequest
-    | AgentToolsRequest | AgentToolInstallRequest | ScreenStatusRequest | ScreenOpenRequest | ProjectFilesRequest | ProjectFileRequest | ProjectFindRequest | ProjectFileBytesRequest,
+    | AgentToolsRequest | AgentToolInstallRequest | ScreenStatusRequest | ScreenOffRequest | ScreenOpenRequest | ProjectFilesRequest | ProjectFileRequest | ProjectFindRequest | ProjectFileBytesRequest,
     Field(discriminator="op"),
 ]
 MACHINE_AGENT_REQUESTS: TypeAdapter[MachineAgentRequest] = TypeAdapter(MachineAgentRequest)
