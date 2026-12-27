@@ -14,6 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from galaius_core import (
+    MACHINE_STEP_CALLS, MACHINE_STEP_PART, AgentCall, AgentStepRequest, AgentStepText, PcFeature,
     refusal_of,
     MACHINE_AGENT_REQUESTS,
     MachineAgentAnswer,
@@ -254,3 +255,54 @@ def test_a_pc_answers_every_program_and_subscription_folder_it_holds() -> None:
     assert len(MachineAgentAnswer.model_validate_json(answer.model_dump_json()).providers) == shared
     with pytest.raises(ValidationError):
         MachineAgentAnswer(request_id=uuid4(), providers=(state,) * (PROVIDER_STATES_MAX + 1))
+
+
+def _step_ask(**fields: object) -> dict:
+    return {"id": str(uuid4()), "machine": {"id": str(uuid4())}, "workspace_id": str(uuid4()), "initiator_account": str(uuid4()),
+            "expires_at": datetime.now(UTC).isoformat(), "signature": "0" * 64, "op": "step", "run_id": str(uuid4()), **fields}
+
+
+@pytest.mark.parametrize(("fields", "parsed"), [
+    ({"at": 1700000000.25}, True), ({"at": 0}, True), ({"at": 1.5, "call": "call-1", "output": True, "offset": 262144}, True),
+    ({}, False), ({"at": -1}, False), ({"at": float("inf")}, False), ({"at": 1.5, "offset": 4}, False), ({"at": 1.5, "output": True}, False),
+    ({"at": 1.5, "call": "c" * 201}, False),
+])
+def test_a_step_read_asks_one_instant_of_a_run_and_a_part_only_of_a_named_call(fields: dict, parsed: bool) -> None:
+    if parsed:
+        assert isinstance(MACHINE_AGENT_REQUESTS.validate_python(_step_ask(**fields)), AgentStepRequest)
+    else:
+        with pytest.raises(ValidationError):
+            MACHINE_AGENT_REQUESTS.validate_python(_step_ask(**fields))
+
+
+@pytest.mark.parametrize("length", [0, 1, MACHINE_STEP_PART - 1, MACHINE_STEP_PART, MACHINE_STEP_PART + 1, 2 * MACHINE_STEP_PART, 2 * MACHINE_STEP_PART + 7])
+def test_a_call_text_of_any_length_reads_back_whole_from_its_parts(length: int) -> None:
+    text = "".join(chr(0x61 + n % 26) if n % 97 else "é" for n in range(length))
+    parts, offset = [], 0
+    while True:
+        part = AgentStepText.of(text, offset)
+        assert AgentStepText.model_validate(part.model_dump(mode="json")) == part and part.size == length
+        parts.append(part.text)
+        offset += len(part.text)
+        if offset >= part.size:
+            break
+    assert "".join(parts) == text and len(parts) == max(1, -(-length // MACHINE_STEP_PART))
+    assert AgentStepText.of(text, length + 5).text == ""
+
+
+@pytest.mark.parametrize("part", [
+    {"text": "ab", "size": 1}, {"text": "ab", "offset": 3, "size": 4}, {"text": "ab", "size": 9}, {"text": "x" * (MACHINE_STEP_PART + 1), "size": MACHINE_STEP_PART + 1},
+])
+def test_a_text_that_is_no_part_of_its_whole_is_refused(part: dict) -> None:
+    with pytest.raises(ValidationError):
+        AgentStepText.model_validate(part)
+
+
+def test_a_step_is_a_feature_an_older_pc_never_names_and_an_answer_without_calls_reads_as_before() -> None:
+    assert AgentStepRequest.feature is PcFeature.AGENT_STEP and AgentStepRequest.action is False
+    answer = MachineAgentAnswer(request_id=uuid4())
+    assert answer.calls == () and "calls" not in answer.model_dump(mode="json")
+    call = AgentCall(call="call-1", lines=('{"kind":"tool"}',), input=AgentStepText.of("ls"))
+    assert MachineAgentAnswer.model_validate(MachineAgentAnswer(request_id=uuid4(), calls=(call,)).model_dump(mode="json")).calls == (call,)
+    with pytest.raises(ValidationError):
+        MachineAgentAnswer(request_id=uuid4(), calls=(call,) * (MACHINE_STEP_CALLS + 1))

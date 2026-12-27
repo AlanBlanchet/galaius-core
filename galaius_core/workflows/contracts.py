@@ -2626,6 +2626,10 @@ MEDIA_PATH = re.compile(
     rf'"(?:file:(?://)?)?(?P<double>(?:~/|/)(?!/)[^"\n]+?\.(?:{_IMAGE_SUFFIX}))"'
     rf"|'(?:file:(?://)?)?(?P<single>(?:~/|/)(?!/)[^'\n]+?\.(?:{_IMAGE_SUFFIX}))'"
     rf"|(?:(?<=file:)|(?<=file://)|(?<![\w/:.~'\"-]))(?P<bare>(?:~/|/)(?!/)[^\s\"'<>`|;&()]+?\.(?:{_IMAGE_SUFFIX}))(?![\w.])", re.I)
+#: Characters of one text of a call an answer carries at most (`AgentStepText`); a longer one comes in parts.
+MACHINE_STEP_PART = 256 * 1024
+#: Calls a run's record may hold at one instant that one answer carries (calls made together are recorded together).
+MACHINE_STEP_CALLS = 16
 #: A run's image as the web names it: `media_key` of the path its step wrote.
 MEDIA_KEY = rf"^[0-9a-f]{{20}}\.(?:{_IMAGE_SUFFIX})$"
 #: Largest image, or part of a kept file, one AgentMediaRequest carries back (raw bytes, before base64).
@@ -3078,6 +3082,62 @@ class AgentTailRequest(MachineAgentRequestBase):
     op: Literal["tail"] = "tail"
     run_id: UUID
     cursor: int | None = Field(default=None, ge=0)
+
+
+class AgentStepRequest(MachineAgentRequestBase):
+    """The calls a run's record holds at one instant, each whole: what it was given and what it answered, read where its program
+    wrote them (the run's stream keeps a short form of both). `at`: the instant of a line the reader holds, a call's own or its
+    answer's, as that line says it. A text longer than `MACHINE_STEP_PART` comes in parts: `call` then names the one call,
+    `output` which of its two texts, `offset` the character its part starts at. The machine answers only for a run it may be
+    read from the web (the rule of `AgentTailRequest`), and only what that run's own record holds."""
+
+    op: Literal["step"] = "step"
+    run_id: UUID
+    at: float = Field(ge=0, allow_inf_nan=False)
+    call: str = Field(default="", max_length=200, exclude_if=lambda value: not value)
+    output: bool = Field(default=False, exclude_if=lambda value: not value)
+    offset: int = Field(default=0, ge=0, exclude_if=lambda value: value == 0)
+    feature: ClassVar[PcFeature] = PcFeature.AGENT_STEP
+
+    @model_validator(mode="after")
+    def a_part_names_its_call(self) -> Self:
+        if (self.output or self.offset) and not self.call:
+            raise ValueError("a part is asked of one call")
+        return self
+
+
+class AgentStepText(WireModel):
+    """One text of a call, or one part of it: `text` from character `offset` of the `size` it has whole, `MACHINE_STEP_PART`
+    characters of it, fewer only for its last part. `whole` false: its program's own record is gone and `text` is the short form
+    the run's stream kept, all there is."""
+
+    text: str = Field(max_length=MACHINE_STEP_PART)
+    offset: int = Field(default=0, ge=0, exclude_if=lambda value: value == 0)
+    size: int = Field(ge=0)
+    whole: bool = Field(default=True, exclude_if=lambda value: value)
+
+    @model_validator(mode="after")
+    def one_part(self) -> Self:
+        end = self.offset + len(self.text)
+        if end > self.size or (end < self.size and len(self.text) != MACHINE_STEP_PART):
+            raise ValueError("this text is not one part of that one")
+        return self
+
+    @classmethod
+    def of(cls, text: str, offset: int = 0, whole: bool = True) -> Self:
+        """The part of `text` from `offset`."""
+        return cls(text=text[offset:offset + MACHINE_STEP_PART], offset=min(offset, len(text)), size=len(text), whole=whole)
+
+
+class AgentCall(WireModel):
+    """One call of a run (`AgentStepRequest`). `lines`: the lines of the run's stream that say it, as that stream holds them
+    (the call's, then its answer's once it has one): the reader names it, and reads how it went, from them as from any line.
+    `output` None: not answered."""
+
+    call: str = Field(max_length=200)
+    lines: tuple[str, ...] = Field(min_length=1, max_length=2)
+    input: AgentStepText
+    output: AgentStepText | None = None
 
 
 class AgentMediaRequest(MachineAgentRequestBase):
@@ -4693,7 +4753,7 @@ class ScreenOpenRequest(MachineAgentRequestBase, ScreenOpenBody):
 
 
 MachineAgentRequest = Annotated[
-    AgentFoldersRequest | AgentRunsRequest | AgentTailRequest | AgentStartRequest | AgentSendRequest | AgentStopRequest
+    AgentFoldersRequest | AgentRunsRequest | AgentTailRequest | AgentStepRequest | AgentStartRequest | AgentSendRequest | AgentStopRequest
     | AgentCompactRequest | AgentOptionsRequest | AgentAnswerRequest | AgentSessionsRequest | AgentContinueRequest | AgentLogsRequest
     | AgentSettingsRequest | PlacesRequest | PlaceLevelRequest | PlaceCancelRequest | PlaceBrowseRequest
     | PlaceReviewsRequest | PlaceReviewRequest | PlaceAcceptRequest | PlaceDiscardRequest | ScriptFoldersRequest | ScriptFolderRequest | ScriptTextRequest | WorkspacePrepareRequest | WorkspaceCreateRequest | WorkspacePackRequest | WorkspacesRequest | AgentMediaRequest
@@ -5414,6 +5474,8 @@ class MachineAgentAnswer(WireModel):
     media: AgentMedia | None = None
     #: `media`: the part asked for of a kept file (a `FILE_KEY` name).
     file: AgentFile | None = None
+    #: `step`: the calls recorded at the instant asked (none: its record holds none there), or the one call a part was asked of.
+    calls: tuple[AgentCall, ...] = Field(default=(), max_length=MACHINE_STEP_CALLS, exclude_if=lambda value: not value)
     #: `tools` / `tool_install`: every capability's state on this PC (`MACHINE_TOOLS`).
     tools: tuple[MachineToolState, ...] = Field(default=(), max_length=16)
     #: `screen_status` / `screen_open`: what the PC says about being watched.

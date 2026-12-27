@@ -134,6 +134,8 @@ class PcFeature(StrEnum):
     SCRIPT_FOLDERS = "script_folders"
     #: A member's run on it opens only what its owner lent him (`Lent.lent_places`), at every turn.
     LENT_PLACES = "lent_places"
+    #: A call of a run is read whole, from where its program wrote it (`AgentStepRequest`).
+    AGENT_STEP = "agent_step"
 
 
 @dataclass(frozen=True, slots=True)
