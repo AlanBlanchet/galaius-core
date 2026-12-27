@@ -21,6 +21,7 @@ from types import UnionType
 from typing import Annotated, Any, ClassVar, Generic, Self, TypeVar, Union, get_args, get_origin
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, computed_field, model_validator
+from pydantic.experimental.missing_sentinel import MISSING
 from pydantic_core import to_jsonable_python
 
 M = TypeVar("M")
@@ -111,7 +112,8 @@ class ContractView(BaseModel):
         the same field, the sequence item with the same `id` (lacking one, the item this release
         sees as equal), the same mapping key. Inside such a revision a field with no stored
         counterpart keeps its default: a new record or item holds nothing to reset. Outside one
-        the field is named: writing it would reset what the server holds."""
+        the field is named: writing it would reset what the server holds; a field left out as `MISSING`
+        is not, its write changes nothing."""
         missed: list[str] = []
         return self._carry(value, None, False, parents, missed), tuple(dict.fromkeys(missed))
 
@@ -126,7 +128,7 @@ class ContractView(BaseModel):
             for name in sorted(self.hidden(model) - value.model_fields_set):
                 if stored is not None:
                     update[name] = getattr(stored, name)
-                elif not covered:
+                elif not covered and model.model_fields[name].default is not MISSING:
                     missed.append(f"{model.__name__}.{name}")
             restored = tuple(update)
             for name in model.model_fields:

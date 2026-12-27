@@ -38,6 +38,7 @@ from galaius_core.identity.device_login import (
 )
 from galaius_core.identity.accounts import (
     Account,
+    AccountLook,
     AccountUpdate,
     Bootstrap,
     CompanyDetails,
@@ -361,7 +362,7 @@ __all__ = [
     "BudgetDecision", "AuditedScript", "OperatorAuditEvent", "OperatorAuthority", "OperatorRunFailure", "OperatorServiceSummary", "OperatorWorkspaceSummary",
     "SubscriptionLimit", "SubscriptionPlanDefinition", "SubscriptionPlanRef", "UsageProvenanceSummary", "UsageRecord", "UsageSourceRef", "UsageTotals", "WorkspaceSubscription", "WorkspaceSubscriptionUpdate",
     "DEFAULT_COMPANY_GROUPS", "AgentStewards", "AgentStewardsUpdate", "EffectivePermissions", "GroupCreate", "GroupKind", "GroupMembership", "GroupMemberView", "GroupUpdate", "DepartmentUpdate", "MemberKind", "MemberOverride", "MemberOverridesUpdate", "MembershipSource", "OverrideEffect", "RightExplanation", "RightSource", "RightSourceKind", "Permission", "PERMISSION_CATALOG", "PermissionGroup", "PermissionCategory", "PermissionInfo", "PermissionScope",
-    "Account", "AccountUpdate", "Bootstrap", "LoginRequest", "PasswordResetRequest", "RecoveryRequest",
+    "Account", "AccountLook", "AccountUpdate", "Bootstrap", "LoginRequest", "PasswordResetRequest", "RecoveryRequest",
     "PlatformError", "PlatformErrorCode", "SignupRequest", "TokenRequest", "Workspace", "WorkspaceCreate", "WorkspaceDeleteRequest", "WorkspaceInvitation", "WorkspaceMember", "WorkspaceMembership", "WorkspaceRole", "CompanyAccess", "WorkspaceUpdate",
     "PromptCatalogPage", "PromptChannelEntry", "PromptCreateRequest", "PromptExecutionRef", "PromptGitBundleManifest", "PromptKey", "PromptRevision",
     "PromptPublicationRequest", "PromptSelection", "PromptSyncStatus",

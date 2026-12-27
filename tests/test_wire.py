@@ -15,7 +15,7 @@ from pydantic import BaseModel, ValidationError, create_model
 from pydantic_core import core_schema
 
 import galaius_core
-from galaius_core import AgentCatalogSnapshot, AgentGraphUpdate, AgentRevision, PromptExecutionRef, PromptKey, PromptRevision, WorkflowNode, WorkflowRevision
+from galaius_core import AccountUpdate, AgentCatalogSnapshot, AgentGraphUpdate, AgentRevision, PromptExecutionRef, PromptKey, PromptRevision, WorkflowNode, WorkflowRevision
 from galaius_core.workflows.builtin_ops import _Settings
 from galaius_core.wire import ContractDump, ContractView, WireModel, WireRequest
 
@@ -125,6 +125,12 @@ def test_a_write_from_an_older_release_keeps_what_it_cannot_express_from_its_par
     own = view.carry(cleared, parents)[0]
     assert (own.summary, own.summary_fr) == ("", stored.summary_fr)  # a field the sender sent is its own
     assert view.carry(AgentGraphUpdate(expected_revision="0" * 64, root_agent=None), {}) == (AgentGraphUpdate(expected_revision="0" * 64, root_agent=None), ())
+
+
+def test_a_partial_update_from_an_older_release_is_taken_whole() -> None:
+    """A field the update leaves out (`MISSING`) stays as stored: the older sender resets nothing by not knowing it."""
+    update = AccountUpdate(display_name="Reader")
+    assert older("AccountUpdate.look").carry(update, {}) == (update, ())
 
 
 def test_a_catalog_from_a_writer_without_a_defaulted_field_verifies() -> None:

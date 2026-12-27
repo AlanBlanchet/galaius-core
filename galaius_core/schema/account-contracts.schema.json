@@ -31,6 +31,18 @@
         "locale": {
           "$ref": "#/$defs/Locale"
         },
+        "look": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Look"
+        },
         "verified": {
           "title": "Verified",
           "type": "boolean"
@@ -64,6 +76,15 @@
         },
         "locale": {
           "$ref": "#/$defs/Locale"
+        },
+        "look": {
+          "enum": [
+            "today",
+            "blocks",
+            "mosaic"
+          ],
+          "title": "Look",
+          "type": "string"
         }
       },
       "title": "AccountUpdate",
