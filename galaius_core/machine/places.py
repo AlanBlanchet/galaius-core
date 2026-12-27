@@ -66,12 +66,15 @@ class MachinePlaceEntry(WireModel):
 class MachineReviewFile(WireModel):
     path: str = Field(max_length=1024)
     change: Literal["added", "changed", "deleted"]
+    #: Its new bytes; a deleted one's, those it had (None: not read).
     size: int | None = Field(default=None, ge=0)
+    #: Said when the review is read (`PlaceReviewRequest`): it is not text, so its diff names it only.
+    binary: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class MachinePlaceReview(WireModel):
     """Writes into a `write_on_review` folder, held in a staging copy on the PC. `working`: its
-    agent still runs; `ready`: the owner may accept `digest` on the PC; `blocked`: it cannot be
+    agent still runs; `ready`: the owner may accept `digest`; `blocked`: it cannot be
     applied (`reason`: e.g. it touches `.git` internals), only discarded."""
 
     id: UUID
@@ -84,6 +87,11 @@ class MachinePlaceReview(WireModel):
     files: tuple[MachineReviewFile, ...] = Field(default=(), max_length=500)
     truncated: bool = False
     digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    #: With a review that is read: every line and every file of it can be shown on the web, through its pages. False: only
+    #: the PC accepts it; None: a list, or a PC released before the field.
+    whole: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+    #: With a review that is read: it holds files an editor, git or an agent runs later by itself. Only the PC accepts it.
+    runs_by_itself: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class MachineFence(WireModel):

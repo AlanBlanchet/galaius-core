@@ -124,6 +124,9 @@ class PcFeature(StrEnum):
     COPY_GROWS = "agent_copy_grows"
     #: A read asked again is answered by what changed since the answer the server names as the one it holds (`Repeated`).
     ANSWER_SINCE = "agent_answer_since"
+    #: It applies a review its owner read on the web (`PlaceAcceptRequest`), sends its diff in pages (`PlaceReviewRequest.after`)
+    #: and says whether the web may accept it (`MachinePlaceReview.whole`).
+    PLACE_ACCEPT = "place_accept"
 
 
 @dataclass(frozen=True, slots=True)

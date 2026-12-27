@@ -180,7 +180,7 @@ class OperatorAuditEvent(WireModel):
         "machine_agent.started", "machine_agent.messaged", "machine_agent.stopped", "machine_agent.compacted", "machine_agent.answered", "machine_agent.continued", "machine_agent.provider_switched", "machine_agent.model_switched",
         "machine_agent.settings_changed", "machine_agent.workspace_prepared", "machine_agent.program_installed", "machine_agent.sign_in_code_handed", "machine_agent.held_taken", "machine_agent.held_put", "machine_agent.message_withdrawn", "machine_agent.subscription_signed_out", "machine_agent.allowance_given", "machine_agent.moved", "machine_agent.web_limit_changed",
         "project_secret.set", "project_secret.deleted", "project_secret.delivered",
-        "machine_place.level_changed", "machine_place.widening_requested", "machine_place.widening_withdrawn", "machine_place.review_discarded",
+        "machine_place.level_changed", "machine_place.widening_requested", "machine_place.widening_withdrawn", "machine_place.review_discarded", "machine_place.review_accepted",
         "machine_script.approved", "machine_script.withdrawn",
         "machine.access_set", "machine.peer_start", "machine.peer_switch", "machine.peer_clear", "member.access_changed", "member.invited", "member.removed",
     ]

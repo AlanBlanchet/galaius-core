@@ -3658,12 +3658,31 @@ class PlaceReviewsRequest(MachineAgentRequestBase):
 
 
 class PlaceReviewRequest(MachineAgentRequestBase):
-    """One review and its unified diff (`lines`), for reading; accepting happens on the PC."""
+    """One review and a page of its unified diff (`lines`), from line `after`; the answer's `cursor` is the next page's
+    (None: the diff ends here)."""
 
     op: Literal["place_review"] = "place_review"
     review_id: UUID
+    after: int = Field(default=0, ge=0, exclude_if=lambda value: not value)
     seconds: ClassVar[float] = 30
     feature: ClassVar[PcFeature] = PcFeature.PLACES
+
+    @property
+    def content_features(self) -> frozenset[PcFeature]:
+        """`PcFeature.PLACE_ACCEPT` for a page past the first: an older PC cuts the diff there."""
+        return frozenset({PcFeature.PLACE_ACCEPT} if self.after else ())
+
+
+class PlaceAcceptRequest(MachineAgentRequestBase):
+    """Apply one review to its folder: exactly the diff `digest` covers (`MachinePlaceReview.digest` of the review its owner
+    read), or nothing (`ReviewRefusal`)."""
+
+    op: Literal["place_accept"] = "place_accept"
+    review_id: UUID
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    seconds: ClassVar[float] = 60
+    action: ClassVar[bool] = True
+    feature: ClassVar[PcFeature] = PcFeature.PLACE_ACCEPT
 
 
 class PlaceDiscardRequest(MachineAgentRequestBase):
@@ -4640,7 +4659,7 @@ MachineAgentRequest = Annotated[
     AgentFoldersRequest | AgentRunsRequest | AgentTailRequest | AgentStartRequest | AgentSendRequest | AgentStopRequest
     | AgentCompactRequest | AgentOptionsRequest | AgentAnswerRequest | AgentSessionsRequest | AgentContinueRequest | AgentLogsRequest
     | AgentSettingsRequest | PlacesRequest | PlaceLevelRequest | PlaceCancelRequest | PlaceBrowseRequest
-    | PlaceReviewsRequest | PlaceReviewRequest | PlaceDiscardRequest | WorkspacePrepareRequest | WorkspaceCreateRequest | WorkspacePackRequest | WorkspacesRequest | AgentMediaRequest
+    | PlaceReviewsRequest | PlaceReviewRequest | PlaceAcceptRequest | PlaceDiscardRequest | WorkspacePrepareRequest | WorkspaceCreateRequest | WorkspacePackRequest | WorkspacesRequest | AgentMediaRequest
     | AgentExportRequest | AgentImportRequest | AgentReleaseRequest
     | AgentProgramsRequest | AgentProgramInstallRequest | AgentSignOutRequest | AgentSignInCodeRequest | AgentAllowanceRequest | AgentMoveRequest
     | AgentHeldTakeRequest | AgentHeldPutRequest | AgentRetractRequest | AgentTryRequest
@@ -4997,6 +5016,11 @@ DeclinedCode = WorkspaceFailureCode | AgentDeclinedCode | EditorStopRefusal
 #: `sealed` packed in a format it cannot open, or encrypted; `text` it shows the file as text, redacted, never raw;
 #: `busy` it reads other project files already.
 ProjectFileRefusalCode = Literal["secret", "unchecked", "sealed", "text", "busy"]
+#: Why a PC applies nothing of a review: `gone` already accepted or discarded, `working` its agent still runs, `blocked` it can
+#: never be applied (a link, a credential store), `digest` it is no longer what its owner read, `folder_changed` a file of the
+#: folder changed since, `folder_closed` the folder no longer takes writes after review, `not_whole` the web cannot show all of
+#: it, `runs_by_itself` it holds files an editor, git or an agent runs later, `pc_only` the folder opens on this PC only.
+ReviewRefusalCode = Literal["gone", "working", "blocked", "digest", "folder_changed", "folder_closed", "not_whole", "runs_by_itself", "pc_only"]
 
 
 class AgentRefusal(Reasoned[ReasonT], Generic[ReasonT]):
@@ -5107,6 +5131,14 @@ class ProjectFileRefusal(Reasoned[ProjectFileRefusalCode]):
     kind: Literal["project_file"] = "project_file"
 
 
+class ReviewRefusal(Reasoned[ReviewRefusalCode]):
+    """A PC's refusal to apply a review, typed (`ReviewRefusalCode`): one kind of `MachineRefusal`."""
+
+    kind: Literal["review"] = "review"
+    #: `folder_changed`: the first file changed since.
+    file: str = Field(default="", max_length=1024, exclude_if=lambda value: not value)
+
+
 class ScreenRefusal(Reasoned[ScreenOpenRefusal]):
     """A PC's refusal to open a view of its screen, typed (`ScreenOpenRefusal`): one kind of `MachineRefusal`."""
 
@@ -5115,7 +5147,7 @@ class ScreenRefusal(Reasoned[ScreenOpenRefusal]):
 
 #: Why a PC refused a request, typed for the page to word from one `(kind, reason)` table in its reader's language (the PC
 #: cannot know it); `MachineAgentAnswer.error` keeps the PC's English sentence for the logs.
-MachineRefusal = Annotated[AgentRefusals | SubscriptionRefusals | ScreenRefusal | ProjectFileRefusal | OwnFault, Field(discriminator="kind")]
+MachineRefusal = Annotated[AgentRefusals | SubscriptionRefusals | ScreenRefusal | ProjectFileRefusal | ReviewRefusal | OwnFault, Field(discriminator="kind")]
 
 
 #: What a party refuses, typed once (`Refused`): the reason, for its reader to word in its own language (the refusing party
@@ -5222,6 +5254,10 @@ class Refused(Coded[R], PermissionError):
 
 class ProjectFileRefused(Refused[ProjectFileRefusal]):
     """A project file read a PC refuses, its reason a `ProjectFileRefusalCode`."""
+
+
+class ReviewRefused(Refused[ReviewRefusal]):
+    """A review a PC does not apply, its reason a `ReviewRefusalCode`: nothing was written."""
 
 
 class AgentRefused(Refused[AgentRefusals]):
