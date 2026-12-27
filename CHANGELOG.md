@@ -6,7 +6,7 @@
   nothing was applied. `PlaceReviewRequest.after` reads a long review page by page, `MachinePlaceReview.whole` and `runs_by_itself` say what
   only the computer accepts, `MachineReviewFile.binary` names a file that is not text.
 - `OperatorAuditEvent.action` names `machine_script.approved` and `machine_script.withdrawn`: a computer's owner allowed a script to run on it, or took
-  that back.
+  that back; `OperatorAuditEvent.script` (`AuditedScript`) names it by its digest and where it was read.
 - `Repeated`: an answer read again crosses as what changed since the one its reader holds, checked by digest (`PcFeature.ANSWER_SINCE`).
 - `AgentExportRequest.since` (`CopySince`), `PackGrowth`, `WorkspaceArchive.part`: a conversation's copy sends only what its files gained
   since the copy the server holds, in small parts, and goes on when asked again under its transfer (`PcFeature.COPY_GROWS`).

@@ -66,6 +66,7 @@ from galaius_core.identity.accounts import (
 )
 from galaius_core.identity.admin import (
     BudgetDecision,
+    AuditedScript,
     OperatorAuditEvent,
     OperatorAuthority,
     OperatorRunFailure,
@@ -357,7 +358,7 @@ __all__ = [
     "ChangelogEntry", "ReleaseInfo", "Asking", "Locale", "Said",
     "CompanyDetails", "CompanyProfile", "CompanyProfileUpdate", "CompanyLogoUpload", "CompanyLookupResult", "VatCheck", "WorkspaceKind",
     "ModelCriteriaCatalog", "ModelProperty", "ModelEligibility", "ModelEligibilityEvidence", "WorkflowBlockAvailability",
-    "BudgetDecision", "OperatorAuditEvent", "OperatorAuthority", "OperatorRunFailure", "OperatorServiceSummary", "OperatorWorkspaceSummary",
+    "BudgetDecision", "AuditedScript", "OperatorAuditEvent", "OperatorAuthority", "OperatorRunFailure", "OperatorServiceSummary", "OperatorWorkspaceSummary",
     "SubscriptionLimit", "SubscriptionPlanDefinition", "SubscriptionPlanRef", "UsageProvenanceSummary", "UsageRecord", "UsageSourceRef", "UsageTotals", "WorkspaceSubscription", "WorkspaceSubscriptionUpdate",
     "DEFAULT_COMPANY_GROUPS", "AgentStewards", "AgentStewardsUpdate", "EffectivePermissions", "GroupCreate", "GroupKind", "GroupMembership", "GroupMemberView", "GroupUpdate", "DepartmentUpdate", "MemberKind", "MemberOverride", "MemberOverridesUpdate", "MembershipSource", "OverrideEffect", "RightExplanation", "RightSource", "RightSourceKind", "Permission", "PERMISSION_CATALOG", "PermissionGroup", "PermissionCategory", "PermissionInfo", "PermissionScope",
     "Account", "AccountUpdate", "Bootstrap", "LoginRequest", "PasswordResetRequest", "RecoveryRequest",
