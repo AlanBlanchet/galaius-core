@@ -127,6 +127,8 @@ class PcFeature(StrEnum):
     #: It applies a review its owner read on the web (`PlaceAcceptRequest`), sends its diff in pages (`PlaceReviewRequest.after`)
     #: and says whether the web may accept it (`MachinePlaceReview.whole`).
     PLACE_ACCEPT = "place_accept"
+    #: A member's run on it opens only what its owner lent him (`Lent.lent_places`), at every turn.
+    LENT_PLACES = "lent_places"
 
 
 @dataclass(frozen=True, slots=True)

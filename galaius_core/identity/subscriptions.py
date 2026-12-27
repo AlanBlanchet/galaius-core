@@ -89,11 +89,44 @@ class SubscriptionLimits(WireModel):
         return None
 
 
+#: The most a PC's owner hands someone else on it: agents that read (`read_only`) or also write in the
+#: folders it opens (`workspace_write`); never `full_access` (the agent runs as the owner's OS user).
+PcLevel = Literal["read_only", "workspace_write"]
+
+
+class LentPlaces(WireModel):
+    """What a PC's owner lent a member there: the agent folders `roots` (by the names the PC answers, `PcGrant.roots`), or
+    `every` one the PC opens to agents, said in words, never by an empty list; at most at `level`."""
+
+    roots: tuple[Annotated[str, Field(min_length=1, max_length=240)], ...] = Field(default=(), max_length=32)
+    every: bool = False
+    level: PcLevel = "read_only"
+
+    @model_validator(mode="after")
+    def folders_or_every(self) -> Self:
+        if self.every == bool(self.roots):
+            raise ValueError("a loan names its folders, or says every one of them")
+        return self
+
+    def holds(self, root: str) -> bool:
+        """Whether agent folder `root` is lent."""
+        return self.every or root in self.roots
+
+
 class Lent(WireRequest):
     """`lent`: the initiator is a member using a PC lent to him: no CLI login of that PC runs it (its owner's or a
     subscription's); only API-key and local models do. Asked of a runner saying `PcFeature.SUBSCRIPTIONS`."""
 
     lent: bool = Field(default=False, exclude_if=lambda value: value is False)
+    #: What the PC's owner lent him, read by the server from the loan as it is now, never from the caller. Asked of a runner
+    #: saying `PcFeature.LENT_PLACES`; a runner refuses a lent request without it (a server that does not say), and opens nothing more.
+    lent_places: LentPlaces | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def places_of_a_loan(self) -> Self:
+        if self.lent_places is not None and not self.lent:
+            raise ValueError("lent_places are a member's on a PC lent to him: only a lent request names them")
+        return self
 
     @property
     def names_subscription(self) -> bool:

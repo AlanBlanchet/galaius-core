@@ -11,6 +11,7 @@ from pydantic import Field
 
 from galaius_core.identity.accounts import EMAIL_PATTERN
 from galaius_core.identity.permissions import Permission, PermissionInfo
+from galaius_core.identity.subscriptions import PcLevel
 from galaius_core.resources import Verb
 from galaius_core.wire import WireModel, WireRequest
 
@@ -25,9 +26,6 @@ PERSON_PRESETS: dict[Literal["member", "viewer"], tuple[str, ...]] = {
     "member": ("agents.view", "agents.run", "workflows.run", "workflows.edit", "billing.view", "accounts.connect_own"),
     "viewer": ("agents.view", "billing.view"),
 }
-#: The most a PC's owner hands someone else on it: agents that read (`read_only`) or also write in the
-#: folders it opens (`workspace_write`); never `full_access` (the agent runs as the owner's OS user).
-PcLevel = Literal["read_only", "workspace_write"]
 #: Where an invitation's email is: handed to the mail server, still being retried, given up on
 #: (the inviter sends the sign-in link themself), or none (an invitation older than its mail).
 InviteMail = Literal["sent", "retrying", "failed", "none"]

@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from galaius_core import AGENT_PROGRAMS, PROVIDERS, key_held, Provider, RunMove, program_name, RunSubscription, SubscriptionAllowance, SubscriptionChoice, SubscriptionChoices, SubscriptionLimits, CapReached, SubscriptionUse, UsageWindow
+from galaius_core import AGENT_PROGRAMS, LentPlaces, PROVIDERS, key_held, Provider, RunMove, program_name, RunSubscription, SubscriptionAllowance, SubscriptionChoice, SubscriptionChoices, SubscriptionLimits, CapReached, SubscriptionUse, UsageWindow
 
 NOW = datetime(2026, 10, 11, 12, tzinfo=UTC)
 
@@ -63,6 +63,8 @@ TWICE = _choice("claude")
 
 @pytest.mark.parametrize(("model", "fields"), [(SubscriptionChoices, {"subscriptions": (TWICE, TWICE)}),  # each subscription once
                                              (SubscriptionChoices, {"lent": True, "subscriptions": (_choice("codex"),)}),
+                                             (LentPlaces, {}), (LentPlaces, {"every": True, "roots": ("notes",)}),  # its folders, or every one said so
+                                             (SubscriptionUse, {"lent_places": LentPlaces(every=True)}), (SubscriptionChoices, {"lent_places": LentPlaces(every=True)}),
                                              (CapReached, {})])
 def test_choices_and_refusals_refuse_incoherent_shapes(model, fields) -> None:
     with pytest.raises(ValidationError):
