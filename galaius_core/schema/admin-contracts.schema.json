@@ -1342,6 +1342,8 @@
             "machine_place.widening_requested",
             "machine_place.widening_withdrawn",
             "machine_place.review_discarded",
+            "machine_script.approved",
+            "machine_script.withdrawn",
             "machine.access_set",
             "machine.peer_start",
             "machine.peer_switch",

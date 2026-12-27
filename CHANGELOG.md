@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `OperatorAuditEvent.action` names `machine_script.approved` and `machine_script.withdrawn`: a computer's owner allowed a script to run on it, or took
+  that back.
 - `Repeated`: an answer read again crosses as what changed since the one its reader holds, checked by digest (`PcFeature.ANSWER_SINCE`).
 - `AgentExportRequest.since` (`CopySince`), `PackGrowth`, `WorkspaceArchive.part`: a conversation's copy sends only what its files gained
   since the copy the server holds, in small parts, and goes on when asked again under its transfer (`PcFeature.COPY_GROWS`).
