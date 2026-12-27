@@ -339,9 +339,9 @@ class OnMachine(StepFault):
 #: mid-step, `unanswered` (connected, said nothing in time). Placing it: `unplaced` (no machine and no need set). Its
 #: owner's rules: `unsaved` (a machine runs only workflows its owner saved), `not_allowed` (file steps for people its
 #: owner allows), `script_unapproved` (its owner approves each script digest), `cloud_forbidden` / `pool_forbidden` (this
-#: workspace may not launch cloud machines / use pooled ones). The pool: `pool_empty` (none shared, idle and fitting),
-#: `pool_unscrubbed` (no GPU one scrubbed since its last tenant), `pool_claimed` (another run took it first).
-MachineReason = Literal["offline", "disconnected", "unanswered", "outdated", "unplaced", "unsaved", "not_allowed", "script_unapproved", "cloud_forbidden",
+#: workspace may not launch cloud machines / use pooled ones), `owner_only` (a step run there as its owner, started by
+#: someone else). The pool: `pool_empty` (none shared, idle and fitting), `pool_unscrubbed` (no GPU one scrubbed since its last tenant), `pool_claimed` (another run took it first).
+MachineReason = Literal["offline", "disconnected", "unanswered", "outdated", "unplaced", "unsaved", "not_allowed", "owner_only", "script_unapproved", "cloud_forbidden",
                         "pool_forbidden", "pool_empty", "pool_unscrubbed", "pool_claimed", "pool_failed", "declined"]
 
 
@@ -360,6 +360,7 @@ class MachineFault(OnMachine, ReasonedFault):
         "unplaced": "this step is not placed on a machine",
         "unsaved": "a machine runs only workflows its owner saved: save this workflow, then run it again",
         "not_allowed": "file steps on this machine run only for people its owner allows",
+        "owner_only": "this step runs on this machine as its owner, so only they can start it: place it on a machine of yours",
         "script_unapproved": "this script is not approved on this machine: its owner approves its exact digest first",
         "cloud_forbidden": "this workspace may not launch cloud machines", "pool_forbidden": "this workspace may not use pooled machines",
         "pool_empty": "no pooled machine is shared, idle and fit for this step", "pool_unscrubbed": "no pooled GPU machine is scrubbed since its last tenant",

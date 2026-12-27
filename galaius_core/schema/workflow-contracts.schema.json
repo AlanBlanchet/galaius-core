@@ -2820,6 +2820,7 @@
             "unplaced",
             "unsaved",
             "not_allowed",
+            "owner_only",
             "script_unapproved",
             "cloud_forbidden",
             "pool_forbidden",
@@ -5787,6 +5788,19 @@
           ],
           "default": null,
           "title": "Trigger"
+        },
+        "pressed_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pressed By"
         }
       },
       "required": [

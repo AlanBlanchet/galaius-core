@@ -4,6 +4,8 @@
 
 - `Lent.lent_places` (`LentPlaces`): a start or a message on a lent computer names the folders and the level its owner lent
   (`PcFeature.LENT_PLACES`).
+- `MachineReason` `owner_only`: a step that runs on a machine as its owner was started by someone else. `RunInitiator.pressed_by` names who pressed
+  a trigger, when another than the account its run acts for.
 - `PlaceAcceptRequest`: a computer's owner applies, from the web, the exact changes he read (`PcFeature.PLACE_ACCEPT`); `ReviewRefusal` says why
   nothing was applied. `PlaceReviewRequest.after` reads a long review page by page, `MachinePlaceReview.whole` and `runs_by_itself` say what
   only the computer accepts, `MachineReviewFile.binary` names a file that is not text.

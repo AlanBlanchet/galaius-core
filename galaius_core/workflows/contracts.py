@@ -5759,6 +5759,8 @@ class RunInitiator(WireModel):
     account: UUID | None = None
     api_key: UUID | None = None
     trigger: UUID | None = None
+    #: Who pressed the trigger, when another than `account`, for whom the run still acts: a machine checks both.
+    pressed_by: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 #: What a run is doing when no step result says so. The run's own stage (`WorkflowRun.phase`):
