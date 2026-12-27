@@ -3087,9 +3087,11 @@ class AgentTailRequest(MachineAgentRequestBase):
 class AgentStepRequest(MachineAgentRequestBase):
     """The calls a run's record holds at one instant, each whole: what it was given and what it answered, read where its program
     wrote them (the run's stream keeps a short form of both). `at`: the instant of a line the reader holds, a call's own or its
-    answer's, as that line says it. A text longer than `MACHINE_STEP_PART` comes in parts: `call` then names the one call,
-    `output` which of its two texts, `offset` the character its part starts at. The machine answers only for a run it may be
-    read from the web (the rule of `AgentTailRequest`), and only what that run's own record holds."""
+    answer's, as that line says it. `call`: only the calls of that id (a stream read in one go gives every line one instant; the
+    answer says `truncated` when it holds more calls there than `MACHINE_STEP_CALLS`). A text longer than `MACHINE_STEP_PART`
+    comes in parts, asked of one `call`: `output` which of its two texts, `offset` the character the part starts at, the other
+    text then left out. The machine answers only for a run that may be read from the web (the rule of `AgentTailRequest`), and
+    only what that run's own record holds."""
 
     op: Literal["step"] = "step"
     run_id: UUID
