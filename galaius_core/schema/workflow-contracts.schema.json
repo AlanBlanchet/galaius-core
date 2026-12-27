@@ -95,6 +95,14 @@
             }
           ],
           "default": null
+        },
+        "tiers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ModelTier"
+          },
+          "title": "Tiers",
+          "type": "array"
         }
       },
       "required": [
@@ -1450,6 +1458,7 @@
                   "paid_use_not_enabled": "#/$defs/PaidUseOff",
                   "platform_unpriced": "#/$defs/PlatformUnpriced",
                   "pool_budget": "#/$defs/PoolBudget",
+                  "price_unknown": "#/$defs/PriceUnknown",
                   "provider_invalid": "#/$defs/ProviderInvalid",
                   "provider_silent": "#/$defs/ProviderSilent",
                   "server_fault": "#/$defs/ServerFault",
@@ -1469,6 +1478,9 @@
                 },
                 {
                   "$ref": "#/$defs/TurnCapReached"
+                },
+                {
+                  "$ref": "#/$defs/PriceUnknown"
                 },
                 {
                   "$ref": "#/$defs/InsufficientCredits"
@@ -3821,6 +3833,30 @@
       "title": "ModelSwitchedOff",
       "type": "object"
     },
+    "ModelTier": {
+      "additionalProperties": true,
+      "description": "A model rule of the workspace written once under a name: every agent whose `criteria` is `@name` runs under it, so a\nchange of its rule moves them all (owner 2026-11-29 \u00ab set the criterias to be correct once and for all \u00bb).",
+      "properties": {
+        "criteria": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Criteria",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 40,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "criteria"
+      ],
+      "title": "ModelTier",
+      "type": "object"
+    },
     "MonthlyCapReached": {
       "additionalProperties": true,
       "description": "The month already at its limit for `provider`.",
@@ -4197,6 +4233,7 @@
                   "paid_use_not_enabled": "#/$defs/PaidUseOff",
                   "platform_unpriced": "#/$defs/PlatformUnpriced",
                   "pool_budget": "#/$defs/PoolBudget",
+                  "price_unknown": "#/$defs/PriceUnknown",
                   "provider_invalid": "#/$defs/ProviderInvalid",
                   "provider_silent": "#/$defs/ProviderSilent",
                   "server_fault": "#/$defs/ServerFault",
@@ -4216,6 +4253,9 @@
                 },
                 {
                   "$ref": "#/$defs/TurnCapReached"
+                },
+                {
+                  "$ref": "#/$defs/PriceUnknown"
                 },
                 {
                   "$ref": "#/$defs/InsufficientCredits"
@@ -5009,6 +5049,7 @@
         "editor_files",
         "machine_tools",
         "screen_view",
+        "screen_off",
         "project_files",
         "project_file_bytes",
         "project_file_offset",
@@ -5390,6 +5431,55 @@
         "reference"
       ],
       "title": "PriceSource",
+      "type": "object"
+    },
+    "PriceUnknown": {
+      "additionalProperties": true,
+      "description": "A paid call to `model` not sent: `provider`'s published price list has no price for it, so its cost could never\nreach the month the limit holds (a call priced \u00ab unknown \u00bb adds nothing to it).",
+      "properties": {
+        "code": {
+          "const": "price_unknown",
+          "default": "price_unknown",
+          "title": "Code",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "reason": {
+          "const": "price_unknown",
+          "default": "price_unknown",
+          "title": "Reason",
+          "type": "string"
+        },
+        "spend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PaidUseSpend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "code",
+        "model",
+        "provider",
+        "reason"
+      ],
+      "title": "PriceUnknown",
       "type": "object"
     },
     "PromptExecutionRef": {
@@ -5777,19 +5867,6 @@
           "title": "Kind",
           "type": "string"
         },
-        "trigger": {
-          "anyOf": [
-            {
-              "format": "uuid",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Trigger"
-        },
         "pressed_by": {
           "anyOf": [
             {
@@ -5802,6 +5879,19 @@
           ],
           "default": null,
           "title": "Pressed By"
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trigger"
         }
       },
       "required": [
@@ -8305,6 +8395,7 @@
                   "paid_use_not_enabled": "#/$defs/PaidUseOff",
                   "platform_unpriced": "#/$defs/PlatformUnpriced",
                   "pool_budget": "#/$defs/PoolBudget",
+                  "price_unknown": "#/$defs/PriceUnknown",
                   "provider_invalid": "#/$defs/ProviderInvalid",
                   "provider_silent": "#/$defs/ProviderSilent",
                   "server_fault": "#/$defs/ServerFault",
@@ -8324,6 +8415,9 @@
                 },
                 {
                   "$ref": "#/$defs/TurnCapReached"
+                },
+                {
+                  "$ref": "#/$defs/PriceUnknown"
                 },
                 {
                   "$ref": "#/$defs/InsufficientCredits"

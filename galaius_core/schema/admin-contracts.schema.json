@@ -9,19 +9,6 @@
           "title": "Digest",
           "type": "string"
         },
-        "workflow": {
-          "anyOf": [
-            {
-              "format": "uuid",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Workflow"
-        },
         "revision": {
           "anyOf": [
             {
@@ -47,6 +34,19 @@
           ],
           "default": null,
           "title": "Step"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow"
         }
       },
       "required": [
@@ -1463,6 +1463,17 @@
           "title": "Id",
           "type": "string"
         },
+        "script": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditedScript"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "target_id": {
           "anyOf": [
             {
@@ -1497,17 +1508,6 @@
           ],
           "title": "Target Kind",
           "type": "string"
-        },
-        "script": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AuditedScript"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
         }
       },
       "required": [
@@ -1617,6 +1617,7 @@
                   "paid_use_not_enabled": "#/$defs/PaidUseOff",
                   "platform_unpriced": "#/$defs/PlatformUnpriced",
                   "pool_budget": "#/$defs/PoolBudget",
+                  "price_unknown": "#/$defs/PriceUnknown",
                   "provider_invalid": "#/$defs/ProviderInvalid",
                   "provider_silent": "#/$defs/ProviderSilent",
                   "server_fault": "#/$defs/ServerFault",
@@ -1636,6 +1637,9 @@
                 },
                 {
                   "$ref": "#/$defs/TurnCapReached"
+                },
+                {
+                  "$ref": "#/$defs/PriceUnknown"
                 },
                 {
                   "$ref": "#/$defs/InsufficientCredits"
@@ -2020,6 +2024,7 @@
         "editor_files",
         "machine_tools",
         "screen_view",
+        "screen_off",
         "project_files",
         "project_file_bytes",
         "project_file_offset",
@@ -2152,6 +2157,55 @@
         "projected_usd"
       ],
       "title": "PoolBudget",
+      "type": "object"
+    },
+    "PriceUnknown": {
+      "additionalProperties": true,
+      "description": "A paid call to `model` not sent: `provider`'s published price list has no price for it, so its cost could never\nreach the month the limit holds (a call priced \u00ab unknown \u00bb adds nothing to it).",
+      "properties": {
+        "code": {
+          "const": "price_unknown",
+          "default": "price_unknown",
+          "title": "Code",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "reason": {
+          "const": "price_unknown",
+          "default": "price_unknown",
+          "title": "Reason",
+          "type": "string"
+        },
+        "spend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PaidUseSpend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "code",
+        "model",
+        "provider",
+        "reason"
+      ],
+      "title": "PriceUnknown",
       "type": "object"
     },
     "ProviderInvalid": {
