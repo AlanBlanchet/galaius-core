@@ -1400,6 +1400,8 @@
             "machine_place.review_accepted",
             "machine_script.approved",
             "machine_script.withdrawn",
+            "machine_script.folder_added",
+            "machine_script.folder_removed",
             "machine.access_set",
             "machine.peer_start",
             "machine.peer_switch",
@@ -2032,7 +2034,8 @@
         "subscription_try",
         "agent_copy_grows",
         "agent_answer_since",
-        "place_accept"
+        "place_accept",
+        "script_folders"
       ],
       "title": "PcFeature",
       "type": "string"

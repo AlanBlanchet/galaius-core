@@ -127,6 +127,9 @@ class PcFeature(StrEnum):
     #: It applies a review its owner read on the web (`PlaceAcceptRequest`), sends its diff in pages (`PlaceReviewRequest.after`)
     #: and says whether the web may accept it (`MachinePlaceReview.whole`).
     PLACE_ACCEPT = "place_accept"
+    #: Its owner adds and removes its script folders from the web and reads a script's text there (`ScriptFoldersRequest`,
+    #: `ScriptFolderRequest`, `ScriptTextRequest`).
+    SCRIPT_FOLDERS = "script_folders"
 
 
 @dataclass(frozen=True, slots=True)

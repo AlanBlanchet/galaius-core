@@ -94,6 +94,26 @@ class MachinePlaceReview(WireModel):
     runs_by_itself: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
+class MachineScriptFolder(WireModel):
+    """One folder a Script step may run files from. `usable` False: it is gone, or agents write there now."""
+
+    path: str = Field(max_length=1024)
+    usable: bool
+
+
+#: The longest script the web shows, in bytes: what a step's own code may hold.
+SCRIPT_TEXT_MAX = 65_536
+
+
+class MachineScriptText(WireModel):
+    """One script file whole: the text of exactly the bytes `digest` covers."""
+
+    path: str = Field(max_length=1024)
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    size: int = Field(ge=0, le=SCRIPT_TEXT_MAX)
+    text: str = Field(max_length=SCRIPT_TEXT_MAX)
+
+
 class MachineFence(WireModel):
     """Whether agent CLIs on this PC run inside an OS fence built from the levels. `on`: the owner
     switched it on there (`galaius machine fence on`); `available`: this PC can build one
