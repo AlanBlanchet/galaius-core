@@ -5023,7 +5023,8 @@
         "subscription_try",
         "agent_copy_grows",
         "agent_answer_since",
-        "place_accept"
+        "place_accept",
+        "script_folders"
       ],
       "title": "PcFeature",
       "type": "string"
