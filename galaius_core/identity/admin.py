@@ -164,6 +164,16 @@ AuditTargetKind = Literal["account", "workspace", "service", "run", "plan", "sub
 """What an audited act was done to."""
 
 
+class AuditedScript(WireModel):
+    """The script a `machine_script.*` event is about: the digest allowed or withdrawn, and the workflow, its revision and the
+    step it was read in when one was named."""
+
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    workflow: UUID | None = None
+    revision: UUID | None = None
+    step: UUID | None = None
+
+
 class OperatorAuditEvent(WireModel):
     id: UUID
     actor_account_id: UUID | None = None
@@ -190,3 +200,4 @@ class OperatorAuditEvent(WireModel):
     #: Set when a PC acted for the person (`actor_account_id` is its owner): the PC's id, and the run on it that asked as that PC claimed it (never a grant).
     by_machine: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
     by_run: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
+    script: AuditedScript | None = Field(default=None, exclude_if=lambda value: value is None)

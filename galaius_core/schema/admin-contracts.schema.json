@@ -1,5 +1,60 @@
 {
   "$defs": {
+    "AuditedScript": {
+      "additionalProperties": true,
+      "description": "The script a `machine_script.*` event is about: the digest allowed or withdrawn, and the workflow, its revision and the\nstep it was read in when one was named.",
+      "properties": {
+        "digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step"
+        }
+      },
+      "required": [
+        "digest"
+      ],
+      "title": "AuditedScript",
+      "type": "object"
+    },
     "BudgetDecision": {
       "additionalProperties": true,
       "properties": {
@@ -1438,6 +1493,17 @@
           ],
           "title": "Target Kind",
           "type": "string"
+        },
+        "script": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditedScript"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
