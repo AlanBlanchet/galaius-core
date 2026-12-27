@@ -1397,6 +1397,7 @@
             "machine_place.widening_requested",
             "machine_place.widening_withdrawn",
             "machine_place.review_discarded",
+            "machine_place.review_accepted",
             "machine_script.approved",
             "machine_script.withdrawn",
             "machine.access_set",
@@ -2010,6 +2011,7 @@
         "projects_root",
         "agent_images",
         "agent_reasoning",
+        "message_origin",
         "agent_file_parts",
         "agent_file_pull",
         "editor_files",
@@ -2026,7 +2028,11 @@
         "agent_message_replay",
         "carried_git",
         "peer_runs",
-        "peer_broker"
+        "peer_broker",
+        "subscription_try",
+        "agent_copy_grows",
+        "agent_answer_since",
+        "place_accept"
       ],
       "title": "PcFeature",
       "type": "string"
