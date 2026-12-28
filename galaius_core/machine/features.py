@@ -136,6 +136,8 @@ class PcFeature(StrEnum):
     LENT_PLACES = "lent_places"
     #: A call of a run is read whole, from where its program wrote it (`AgentStepRequest`).
     AGENT_STEP = "agent_step"
+    #: It plans, installs and runs a service in a fence of its own (`machine/service.py`).
+    PC_SERVICES = "pc_services"
 
 
 @dataclass(frozen=True, slots=True)

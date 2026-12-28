@@ -11,8 +11,6 @@ A server's tool list is pinned by its digest when someone approves it: a server 
 since (a tool added, removed, or its description or schema edited) is `changed` and serves no tool
 until it is approved again."""
 
-import hashlib
-import json
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any, Literal, Self
@@ -23,9 +21,10 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 
 from galaius_core.resources import Audience, PersonRef, Verb
 from galaius_core.tools.mcp_found import McpServerFacts
+from galaius_core.tools.mcp_tool import DIGEST, McpTool, McpToolName
 from galaius_core.workflows.status_words import StatusWord
 from galaius_core.wire import WireModel, WireRequest
-from galaius_core.workflows.contracts import MCP_SERVER_ID, McpToolName
+from galaius_core.workflows.contracts import MCP_SERVER_ID
 
 McpTransport = Literal["remote", "pc"]
 #: ready: its approved tools serve; needs_approval: never approved; changed: its list moved since
@@ -38,24 +37,6 @@ MCP_STATUS_WORD: dict[McpServerStatus, StatusWord] = {"ready": "connected", "nee
 #: vendor issued) in `Authorization`, or a key in a header the vendor names.
 McpAuthKind = Literal["none", "bearer", "header"]
 MCP_PC_NAME = r"^[A-Za-z0-9_.-]{1,64}$"
-DIGEST = r"^[0-9a-f]{64}$"
-
-
-class McpTool(WireModel):
-    """One tool a server lists: what the model is told about it (untrusted text: the server wrote it)."""
-
-    name: McpToolName
-    description: str = Field(default="", max_length=4000)
-    #: What the tool lets an agent do (see, hear, act on apps, files, web, …): the server's own
-    #: `_meta` category when it declares one, else `other`. Display only: never part of the pin.
-    category: str = Field(default="other", pattern=r"^[a-z][a-z0-9_]{0,39}$")
-    input_schema: dict[str, Any] = Field(default_factory=dict)
-
-    @staticmethod
-    def digest(tools: Iterable["McpTool"]) -> str:
-        """The pin an approval records: every tool's name, description and input schema, in name order."""
-        canonical = sorted(({"name": tool.name, "description": tool.description, "input_schema": tool.input_schema} for tool in tools), key=lambda item: item["name"])
-        return hashlib.sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
 class McpServer(WireModel):

@@ -30,10 +30,13 @@ from galaius_core.workflows.run_state import RunRow, RunState, state_of
 from galaius_core.wire import Cause, Kinded, Reasoned, ReasonT, WireModel, WireRequest, members
 from galaius_core.tools.files import CREATE_FILE, CREATE_FILE_TYPES, KEEP_FILE, FileTool
 from galaius_core.media import MEDIA_TOOLS
+from galaius_core.tools.mcp_found import McpPackage
+from galaius_core.tools.mcp_tool import MCP_TOOL_NAME, McpToolName
 from galaius_core.tools.machine import MACHINE_TOOLS, MachineToolName, MachineToolState
 from galaius_core.machine.screen import ScreenOpenBody, ScreenOpened, ScreenOpenRefusal, ScreenReadiness
 from galaius_core.machine.places import PlaceLevel, place_path, PlacePath, FolderPath, MachinePlaceChange, MachinePlaceEntry, MachinePlaceReview, MachinePlacesView, MachineScriptFolder, MachineScriptText
 from galaius_core.machine.features import PcFeature
+from galaius_core.machine.service import SERVICE_CALL_MARGIN, SERVICE_CALL_SECONDS, SERVICE_FILES_MAX, Digest, PcService, ServiceAnswer, ServiceName, ServicePlan, ServiceRefusal
 from galaius_core.machine.peer.placed import PlacedBy
 
 #: Every agent tool that keeps files for its run, in one list: `create_file`, `keep_file`, each media job's (`MEDIA_TOOLS`), then each
@@ -1401,9 +1404,6 @@ AgentCapability = Annotated[HttpAgentTool | DelegatedAgentTool | GmailAgentTool 
 #: found by a search (a registry, a link): `lib:<digest of what runs or is reached>`, the package or the
 #: hosted address (`McpServerFacts.member_id`), the same whichever record named it.
 MCP_SERVER_ID = r"^(galaius|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|pc:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[A-Za-z0-9_.-]{1,64}|lib:[0-9a-f]{32})$"
-#: An MCP tool's name, as the protocol allows it.
-MCP_TOOL_NAME = r"^[A-Za-z0-9_.-]{1,128}$"
-McpToolName = Annotated[str, Field(pattern=MCP_TOOL_NAME)]
 
 
 class McpBinding(WireModel):
@@ -4754,6 +4754,73 @@ class ScreenOpenRequest(MachineAgentRequestBase, ScreenOpenBody):
     feature: ClassVar[PcFeature] = PcFeature.SCREEN
 
 
+class ServicesRequest(MachineAgentRequestBase):
+    """Every service of this PC as it stands (`PcService`)."""
+
+    op: Literal["services"] = "services"
+    feature: ClassVar[PcFeature] = PcFeature.PC_SERVICES
+
+
+class ServicePlanRequest(MachineAgentRequestBase):
+    """What starting `package` would download (`ServicePlan`), read from its index alone: nothing installed, nothing of it run. No
+    version named: its newest release."""
+
+    op: Literal["service_plan"] = "service_plan"
+    package: McpPackage
+    seconds: ClassVar[float] = 90
+    feature: ClassVar[PcFeature] = PcFeature.PC_SERVICES
+
+
+class ServiceInstallRequest(ServicePlanRequest):
+    """Install the plan `plan_digest` names, the PC's own (`digest_differs` otherwise); answered at once with every service. Asked again
+    while under way or ready: the same state, nothing started twice; after a refusal: started again."""
+
+    op: Literal["service_install"] = "service_install"
+    service: ServiceName
+    plan_digest: Digest
+    action: ClassVar[bool] = True
+
+
+class ServiceCallRequest(MachineAgentRequestBase):
+    """One call of `tool` for `run_id`, on the one project it works in. The PC checks by its own records that the run is at work there, its
+    owner's own and in that project alone, and that the plan and the tools are those named. Its `id` is the call's: asked again it is never
+    run twice. `files`: the project's files to put in the service's folder first, each one the run may read itself."""
+
+    op: Literal["service_call"] = "service_call"
+    service: ServiceName
+    run_id: UUID
+    project_id: UUID
+    tool: McpToolName
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    files: tuple[PlacePath, ...] = Field(default=(), max_length=SERVICE_FILES_MAX)
+    plan_digest: Digest
+    tools_digest: Digest
+    action: ClassVar[bool] = True
+    seconds: ClassVar[float] = SERVICE_CALL_SECONDS + SERVICE_CALL_MARGIN
+    feature: ClassVar[PcFeature] = PcFeature.PC_SERVICES
+
+
+class ServiceStopRequest(MachineAgentRequestBase):
+    """End its processes in `runs`, or in every run when none is named. It stays installed."""
+
+    op: Literal["service_stop"] = "service_stop"
+    service: ServiceName
+    runs: tuple[UUID, ...] = Field(default=(), max_length=200)
+    seconds: ClassVar[float] = 30
+    action: ClassVar[bool] = True
+    feature: ClassVar[PcFeature] = PcFeature.PC_SERVICES
+
+
+class ServiceRemoveRequest(MachineAgentRequestBase):
+    """Stop it everywhere, then delete its program; done as well when there is none."""
+
+    op: Literal["service_remove"] = "service_remove"
+    service: ServiceName
+    seconds: ClassVar[float] = 60
+    action: ClassVar[bool] = True
+    feature: ClassVar[PcFeature] = PcFeature.PC_SERVICES
+
+
 MachineAgentRequest = Annotated[
     AgentFoldersRequest | AgentRunsRequest | AgentTailRequest | AgentStepRequest | AgentStartRequest | AgentSendRequest | AgentStopRequest
     | AgentCompactRequest | AgentOptionsRequest | AgentAnswerRequest | AgentSessionsRequest | AgentContinueRequest | AgentLogsRequest
@@ -4762,7 +4829,8 @@ MachineAgentRequest = Annotated[
     | AgentExportRequest | AgentImportRequest | AgentReleaseRequest
     | AgentProgramsRequest | AgentProgramInstallRequest | AgentSignOutRequest | AgentSignInCodeRequest | AgentAllowanceRequest | AgentMoveRequest
     | AgentHeldTakeRequest | AgentHeldPutRequest | AgentRetractRequest | AgentTryRequest
-    | AgentToolsRequest | AgentToolInstallRequest | ScreenStatusRequest | ScreenOffRequest | ScreenOpenRequest | ProjectFilesRequest | ProjectFileRequest | ProjectFindRequest | ProjectFileBytesRequest,
+    | AgentToolsRequest | AgentToolInstallRequest | ScreenStatusRequest | ScreenOffRequest | ScreenOpenRequest | ProjectFilesRequest | ProjectFileRequest | ProjectFindRequest | ProjectFileBytesRequest
+    | ServicesRequest | ServicePlanRequest | ServiceInstallRequest | ServiceCallRequest | ServiceStopRequest | ServiceRemoveRequest,
     Field(discriminator="op"),
 ]
 MACHINE_AGENT_REQUESTS: TypeAdapter[MachineAgentRequest] = TypeAdapter(MachineAgentRequest)
@@ -5260,7 +5328,7 @@ class ScreenRefusal(Reasoned[ScreenOpenRefusal]):
 
 #: Why a PC refused a request, typed for the page to word from one `(kind, reason)` table in its reader's language (the PC
 #: cannot know it); `MachineAgentAnswer.error` keeps the PC's English sentence for the logs.
-MachineRefusal = Annotated[AgentRefusals | SubscriptionRefusals | ScreenRefusal | ProjectFileRefusal | ReviewRefusal | ScriptPlaceRefusal | OwnFault, Field(discriminator="kind")]
+MachineRefusal = Annotated[AgentRefusals | SubscriptionRefusals | ScreenRefusal | ProjectFileRefusal | ReviewRefusal | ScriptPlaceRefusal | ServiceRefusal | OwnFault, Field(discriminator="kind")]
 
 
 #: What a party refuses, typed once (`Refused`): the reason, for its reader to word in its own language (the refusing party
@@ -5373,6 +5441,10 @@ class ReviewRefused(Refused[ReviewRefusal]):
     """A review a PC does not apply, its reason a `ReviewRefusalCode`: nothing was written."""
 
 
+class ServiceRefused(Refused[ServiceRefusal]):
+    """A service a PC does not plan, install or run, its reason a `ServiceRefusalCode`."""
+
+
 class ScriptPlaceRefused(Refused[ScriptPlaceRefusal]):
     """A script folder a PC does not change, or a script it does not show: nothing changed."""
 
@@ -5456,6 +5528,10 @@ class MachineAgentAnswer(WireModel):
     script_folders: tuple[MachineScriptFolder, ...] | None = Field(default=None, max_length=32, exclude_if=lambda value: value is None)
     #: `script_text`.
     script: MachineScriptText | None = Field(default=None, exclude_if=lambda value: value is None)
+    #: `service_plan`; `services` and `service_install` (every service after it); `service_call`.
+    service_plan: ServicePlan | None = Field(default=None, exclude_if=lambda value: value is None)
+    services: tuple[PcService, ...] | None = Field(default=None, max_length=64, exclude_if=lambda value: value is None)
+    service_answer: ServiceAnswer | None = Field(default=None, exclude_if=lambda value: value is None)
     #: `workspaces` / `workspace_prepare`: the project folders asked of this PC, newest first.
     workspaces: tuple[MachineWorkspaceJob, ...] = Field(default=(), max_length=50)
     #: `folders` naming a folder: the repository that folder is a checkout of (credentials dropped).
