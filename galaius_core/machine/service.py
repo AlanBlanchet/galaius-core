@@ -8,7 +8,9 @@
 
 The PC takes the command, the applications and the files from its OWN plan: a request names a plan by its digest, only compared."""
 
+import json
 import re
+from collections.abc import Sequence
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -28,6 +30,9 @@ SERVICE_CALL_SECONDS, SERVICE_CALL_MARGIN = 300, 20
 SERVICE_TEXT_MAX, SERVICE_FILES_MAX = 100_000, 16
 #: The most of one call's arguments (bytes of their JSON).
 SERVICE_ARGUMENTS_MAX = 64 * 1024
+#: The most of one service's list of tools (bytes of their JSON): every run it is given to reads it whole. Past it, or past
+#: `SERVICE_TOOLS_MAX` tools, the package is `too_big`: refused at its install, so its list never travels beside the others.
+SERVICE_TOOLS_BYTES, SERVICE_TOOLS_MAX = 256 * 1024, 512
 #: The files a service may hand over: those nothing runs when opened (a `.blend` can carry a script).
 SERVICE_FILES_OUT = (".png", ".jpg", ".fbx", ".glb")
 
@@ -42,6 +47,14 @@ ServiceRefusalCode = Literal["not_linux", "fence_missing", "no_limits", "runtime
                              "app_unknown", "index_unreachable", "digest_differs", "not_installed", "list_moved", "run_unknown", "several_projects", "file_refused",
                              "folder_full", "busy", "timed_out", "stopped"]
 ServiceState = Literal["installing", "ready", "refused"]
+
+
+def service_tools_fit(tools: Sequence[McpTool]) -> bool:
+    """Whether a list of tools is within `SERVICE_TOOLS_MAX` and `SERVICE_TOOLS_BYTES`: counted here alone, so the PC and the server weigh the same bytes."""
+    if len(tools) > SERVICE_TOOLS_MAX:
+        return False
+    listed = json.dumps([tool.model_dump(mode="json") for tool in tools], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return len(listed.encode(errors="surrogatepass")) <= SERVICE_TOOLS_BYTES
 
 
 class ServicePart(WireModel):
@@ -92,7 +105,7 @@ class PcService(WireModel):
     #: `refused`: why its install did not end.
     refusal: ServiceRefusal | None = Field(default=None, exclude_if=lambda value: value is None)
     plan_digest: Digest
-    tools: tuple[McpTool, ...] = Field(default=(), max_length=512)
+    tools: tuple[McpTool, ...] = Field(default=(), max_length=SERVICE_TOOLS_MAX)
 
     @model_validator(mode="after")
     def coherent(self) -> "PcService":

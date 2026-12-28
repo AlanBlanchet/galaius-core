@@ -6,8 +6,9 @@ from uuid import uuid4
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from galaius_core import MachineAgentAnswer, MachineAgentRequest, PcFeature, PcService, ServiceFile, ServicePart, ServicePlan, ServiceRefusal, kept_refusal
+from galaius_core import SERVICE_TOOLS_BYTES, SERVICE_TOOLS_MAX, MachineAgentAnswer, MachineAgentRequest, PcFeature, PcService, ServiceFile, ServicePart, ServicePlan, ServiceRefusal, kept_refusal, service_tools_fit
 from galaius_core.tools.mcp_found import McpPackage
+from galaius_core.tools.mcp_tool import McpTool
 
 NAME, DIGEST = "lib." + "a" * 32, "0" * 64
 READ = TypeAdapter(MachineAgentRequest)
@@ -80,3 +81,12 @@ def test_a_service_is_ready_with_its_tools_and_refused_with_its_reason() -> None
     assert MachineAgentAnswer.model_validate_json(answer.model_dump_json()) == answer
     assert kept_refusal({"kind": "service", "reason": "names_host"}) == ServiceRefusal(reason="names_host")
     assert not {"service_plan", "services", "service_answer"} & MachineAgentAnswer(request_id=uuid4()).model_dump().keys()
+
+
+def test_a_list_of_tools_is_bounded_in_number_and_in_bytes() -> None:
+    small = tuple(McpTool(name=f"tool{at}") for at in range(SERVICE_TOOLS_MAX))
+    assert service_tools_fit(small) and not service_tools_fit((*small, McpTool(name="one_more")))
+    empty = len('[' + McpTool(name="a", input_schema={"d": ""}).model_dump_json() + ']')
+    assert service_tools_fit((McpTool(name="a", input_schema={"d": "x" * (SERVICE_TOOLS_BYTES - empty)}),))
+    assert not service_tools_fit((McpTool(name="a", input_schema={"d": "x" * (SERVICE_TOOLS_BYTES - empty + 1)}),))
+    assert not service_tools_fit((McpTool(name="a", input_schema={"d": "é" * (SERVICE_TOOLS_BYTES // 2)}),)), "bytes, not characters"
