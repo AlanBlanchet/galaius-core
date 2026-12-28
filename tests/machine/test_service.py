@@ -38,6 +38,8 @@ def test_a_call_names_plain_project_files_alone(path: str) -> None:
     assert asked.needs == {PcFeature.PC_SERVICES} and asked.seconds > 300
     with pytest.raises(ValidationError):
         ask("service_call", **call, files=(path,))
+    with pytest.raises(ValidationError, match="at most 65536 bytes"):
+        ask("service_call", **call, arguments={"code": "x" * 65536})
 
 
 @pytest.mark.parametrize("path", ["crate.blend", "crate.glb.sh", ".git/config.png", "../crate.png", "crate"])

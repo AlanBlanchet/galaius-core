@@ -1,7 +1,7 @@
 """A service: a package a person had started on his own PC, inside a fence with no network, for the agents he gives it to.
 
     ServicePlanRequest     -> `MachineAgentAnswer.service_plan`: all that would be downloaded, nothing installed nor run
-    ServiceInstallRequest  -> `services`: installing that very plan; its tools are read once, fenced, before it is `ready`
+    ServiceInstallRequest  -> `services`: installing the plan of that digest, as the PC keeps it; its tools are read once, fenced, before it is `ready`
     ServicesRequest        -> `services`: every service of that PC, now
     ServiceCallRequest     -> `service_answer`: one tool run in the fence of one run, on one project
     ServiceStopRequest     -> done once its processes are gone; ServiceRemoveRequest -> once its program is deleted too
@@ -26,6 +26,8 @@ Digest = Annotated[str, Field(pattern=DIGEST)]
 SERVICE_CALL_SECONDS, SERVICE_CALL_MARGIN = 300, 20
 #: The most of one answer's text (characters), of one call's project files, in and out.
 SERVICE_TEXT_MAX, SERVICE_FILES_MAX = 100_000, 16
+#: The most of one call's arguments (bytes of their JSON).
+SERVICE_ARGUMENTS_MAX = 64 * 1024
 #: The files a service may hand over: those nothing runs when opened (a `.blend` can carry a script).
 SERVICE_FILES_OUT = (".png", ".jpg", ".fbx", ".glb")
 
@@ -34,8 +36,8 @@ SERVICE_FILES_OUT = (".png", ".jpg", ".fbx", ".glb")
 #: install), `not_locked` (part of it has no digest, or comes from elsewhere than its index), `too_big`, `names_host` (it asks for the
 #: web), `app_unknown` (it needs a program Galaius does not bring), `index_unreachable`. What stands: `digest_differs` (not the plan he
 #: pressed on, or a file changed since), `not_installed`, `list_moved` (its tools are not those he read). The call: `run_unknown` (no such
-#: run of its owner's at work there), `several_projects`, `file_refused`, `folder_full`, `busy`, `timed_out`, `stopped` (it ended since the
-#: last call: what it held is gone). No sentence of these names a path of the program or of its folder.
+#: run of its owner's at work there), `several_projects`, `file_refused`, `folder_full` (its size, its number of files or one file's), `busy`, `timed_out`,
+#: `stopped` (it ended since the last call, wrote too much or never became ready: what it held is gone). No sentence of these names a path of the program or of its folder.
 ServiceRefusalCode = Literal["not_linux", "fence_missing", "no_limits", "runtime_missing", "kind_not_fetched", "no_wheel", "not_locked", "too_big", "names_host",
                              "app_unknown", "index_unreachable", "digest_differs", "not_installed", "list_moved", "run_unknown", "several_projects", "file_refused",
                              "folder_full", "busy", "timed_out", "stopped"]
@@ -126,3 +128,5 @@ class ServiceAnswer(WireModel):
     cut: bool = False
     failed: bool = False
     files: tuple[ServiceFile, ...] = Field(default=(), max_length=SERVICE_FILES_MAX)
+    #: Files this call made that stay in the service's own folder: of another kind, refused, or past `SERVICE_FILES_MAX`.
+    files_left: int = Field(default=0, ge=0)

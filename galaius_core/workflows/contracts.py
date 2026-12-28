@@ -36,7 +36,7 @@ from galaius_core.tools.machine import MACHINE_TOOLS, MachineToolName, MachineTo
 from galaius_core.machine.screen import ScreenOpenBody, ScreenOpened, ScreenOpenRefusal, ScreenReadiness
 from galaius_core.machine.places import PlaceLevel, place_path, PlacePath, FolderPath, MachinePlaceChange, MachinePlaceEntry, MachinePlaceReview, MachinePlacesView, MachineScriptFolder, MachineScriptText
 from galaius_core.machine.features import PcFeature
-from galaius_core.machine.service import SERVICE_CALL_MARGIN, SERVICE_CALL_SECONDS, SERVICE_FILES_MAX, Digest, PcService, ServiceAnswer, ServiceName, ServicePlan, ServiceRefusal
+from galaius_core.machine.service import SERVICE_ARGUMENTS_MAX, SERVICE_CALL_MARGIN, SERVICE_CALL_SECONDS, SERVICE_FILES_MAX, Digest, PcService, ServiceAnswer, ServiceName, ServicePlan, ServiceRefusal
 from galaius_core.machine.peer.placed import PlacedBy
 
 #: Every agent tool that keeps files for its run, in one list: `create_file`, `keep_file`, each media job's (`MEDIA_TOOLS`), then each
@@ -4772,7 +4772,8 @@ class ServicePlanRequest(MachineAgentRequestBase):
 
 
 class ServiceInstallRequest(ServicePlanRequest):
-    """Install the plan `plan_digest` names, the PC's own (`digest_differs` otherwise); answered at once with every service. Asked again
+    """Install the plan `plan_digest` names, as the PC keeps it since it answered it (planned again when it no longer does, and
+    `digest_differs` when that is another one); answered at once with every service. Asked again
     while under way or ready: the same state, nothing started twice; after a refusal: started again."""
 
     op: Literal["service_install"] = "service_install"
@@ -4798,6 +4799,13 @@ class ServiceCallRequest(MachineAgentRequestBase):
     action: ClassVar[bool] = True
     seconds: ClassVar[float] = SERVICE_CALL_SECONDS + SERVICE_CALL_MARGIN
     feature: ClassVar[PcFeature] = PcFeature.PC_SERVICES
+
+    @field_validator("arguments")
+    @classmethod
+    def bounded(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if len(json.dumps(value, ensure_ascii=False).encode(errors="surrogatepass")) > SERVICE_ARGUMENTS_MAX:
+            raise ValueError(f"a call's arguments are at most {SERVICE_ARGUMENTS_MAX} bytes")
+        return value
 
 
 class ServiceStopRequest(MachineAgentRequestBase):
