@@ -1403,6 +1403,8 @@
             "machine_script.withdrawn",
             "machine_script.folder_added",
             "machine_script.folder_removed",
+            "pc_service.installed",
+            "pc_service.removed",
             "machine.access_set",
             "machine.peer_start",
             "machine.peer_switch",

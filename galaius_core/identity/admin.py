@@ -192,6 +192,7 @@ class OperatorAuditEvent(WireModel):
         "project_secret.set", "project_secret.deleted", "project_secret.delivered",
         "machine_place.level_changed", "machine_place.widening_requested", "machine_place.widening_withdrawn", "machine_place.review_discarded", "machine_place.review_accepted",
         "machine_script.approved", "machine_script.withdrawn", "machine_script.folder_added", "machine_script.folder_removed",
+        "pc_service.installed", "pc_service.removed",
         "machine.access_set", "machine.peer_start", "machine.peer_switch", "machine.peer_clear", "member.access_changed", "member.invited", "member.removed",
     ]
     target_kind: AuditTargetKind
