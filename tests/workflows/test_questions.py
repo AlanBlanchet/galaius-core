@@ -111,6 +111,11 @@ def test_a_concrete_question_is_clear(changes):
     ("12 hours billed to Martin, the PDF is done by tomorrow", "by tomorrow"), ("Ta réunion est à 14h et la correction arrive dans 2 heures", "2 heures"),
     ("La pharmacie ouvre à 9h, le menu est prêt ce soir", "ce soir"), ("Ton nom expire dans 3 jours mais la page prend 45 minutes", "45 minutes"),
     ("Facturer 12 heures à Martin, le PDF est prêt demain", "demain"), ("La page des factures est corrigée à 18h30", "18h30"), ("Ta réunion est à 14h, le menu revient à 16h", "16h"),
+    # a day told beside a thing, or of a work on it
+    ("It is ready today.", "today"), ("today's delivery is late", "today"), ("live tomorrow, today's page stays until 5 pm", "tomorrow"),
+    ("live tomorrow, today's page stays until 5 pm", "5 pm"), ("today's page fix is late", "today"), ("today's 18h version is late", "18h"),
+    ("La page date d'aujourd'hui", "aujourd'hui"), ("today's report is late", "today"), ("Le rapport d'aujourd'hui est en retard", "aujourd'hui"),
+    ("today's version's release slipped", "today"),
 ])
 def test_a_card_telling_a_time_is_refused_with_its_words(line, told):
     news = {"criticality": "news", "options": (), "recommended": 0, "reason": "OK"}
@@ -131,6 +136,9 @@ def test_a_card_telling_a_time_is_refused_with_its_words(line, told):
     "Your domain expires before the 28th", "Pay the invoice before the 28th", "The quote is for the 28th", "The fix came before the 2nd screen",
     "Ta réunion avec Martin est avant lundi", "Ta réunion commence dans 2 heures", "Ta réunion est prévue pour lundi", "Payer la facture avant le 28", "Le devis est daté du 28 décembre",
     "Support 24h/24", "Le site compte 3 pages, au format 16/9",
+    # Owner 2026-12-29 « i asked to be notified, not in the chat, but through our system »: a thing as it stands now is no day told.
+    "against 46 % in today's draft", "La version d'aujourd'hui montre 46 %.", "today's small screen",
+    "46 % dans le brouillon d'aujourd'hui", "Today's screens fix the overlap", "The numbers are in today's report", "Today’s version fixes the menu",
 ])
 def test_a_fact_of_his_own_is_no_estimate(line):
     assert not any("no time estimate" in problem for problem in _question(criticality="news", options=(), recommended=0, question=line).unclear())

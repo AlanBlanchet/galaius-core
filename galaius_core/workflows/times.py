@@ -2,7 +2,8 @@
 reaches him unasked (owner 2026-12-23: « Stop talking about time also, you don't have a great notion of it »): a card holding one
 is refused (`OwnerQuestion.unclear`), a rewritten message leaves it out. A time of a fact of his own is none of these: the hour
 of his meeting, a shop's opening hours, an expiry, billed hours; the estimate beside it in the same sentence still is. Nor is a
-date that is no deadline (« on the 28th », never « by the 28th »), a frequency, a rate, or words quoted, in code or in a link."""
+date that is no deadline (« on the 28th », never « by the 28th »), a frequency, a rate, a thing as it stands now (« today's draft »),
+or words quoted, in code or in a link."""
 
 import re
 from bisect import bisect_left, bisect_right
@@ -36,10 +37,18 @@ _ESTIMATE = (
 #: An estimate, a deadline, a day said from today or an hour, English and French.
 _TIME = re.compile(f"{_ESTIMATE}|{_DAY}", re.IGNORECASE)
 #: What is read as no time at all: quoted words, code, a link, a frequency (« every 10 minutes »), a rate (« 60 € an hour »), what a
-#: day cost (« 12 € today »).
+#: day cost (« 12 € today »), a thing as it stands now.
 _MONEY = r"(?:[€$£]\s?\d+(?:[.,]\d+)?|\d\s?(?:[€$£]|euros?|dollars?))"
+#: A thing as it stands now, never a day told (« 46 % in today's draft », « la version d'aujourd'hui »). The same words tell a day
+#: when the thing only names a work on it (« today's page fix »), runs late (« today's report is late ») or hides an hour (« today's 18h version »).
+_THING = (r"(?:apps?|applis?|applications?|drafts?|versions?|designs?|layouts?|mockups?|screens?|pages?|menus?|sites?|software|products?|documents?|reports?|videos?"
+          r"|brouillons?|maquettes?|écrans?|logiciels?|dispositions?|rapports?|vidéos?)")
+_ACT = r"(?:fix|update|build|release|repair|delivery|review|launch|deploy|rollout)"
+_LATE = r"(?:is|are|was|were|runs?|est|sont|était|étaient)\s(?:late|overdue|delayed|behind|en retard|retardée?s?)\b"
+_PRESENT = (rf"\btoday['’]s\s(?:[^\W\d]+\s)?{_THING}\b(?:(?<=s)|(?!(?:['’]s)?\s{_ACT}\b))(?!\s{_LATE})"
+            rf"|\b{_THING}\sd['’]aujourd['’]hui\b(?!\s{_LATE})")
 _ASIDE = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"\n]*\"|`[^`\n]*`|https?://[^\s<>)]+"
-                    rf"|(?:\b(?:every|once|twice|times|toutes les)|{_MONEY})\s{_COUNT}\s?{_SPAN}\b|{_MONEY}\s{_DAY}", re.IGNORECASE)
+                    rf"|(?:\b(?:every|once|twice|times|toutes les)|{_MONEY})\s{_COUNT}\s?{_SPAN}\b|{_MONEY}\s{_DAY}|{_PRESENT}", re.IGNORECASE)
 #: A fact of his own that has a time: his meeting, a place's opening hours, an expiry, a bill.
 _FACT = (r"\b(?:meetings?|appointments?|calendar|call with|opening hours|réunions?|rendez-vous|rdv|agenda|visios?|appel avec|horaires?"
          r"|expir\w*|renew\w*|renouvel\w*|invoic\w*|billed|factur\w*"
