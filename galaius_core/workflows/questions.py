@@ -40,7 +40,9 @@ EXPLANATION_MAX = 4000
 #: Files one news may come with.
 NEWS_FILES_MAX = 20
 #: How an option is named on its button and in his answer, in order.
-QUESTION_LETTERS = "ABCD"
+QUESTION_LETTERS = "ABCDEFGH"
+#: Answers told in words, at most; past it, only answers he tells apart by their pictures (`OwnerQuestion.more_options`).
+WORDED_MAX = 4
 #: An internal id (a run, commit or question id): it names nothing he knows, so no new question carries one. A hex word of 8+
 #: mixing digits and letters (never a colour after « # », nor an amount and its unit like « 15000fcfa »), or any id-shaped
 #: word after the noun naming it (« commit 9530592 »).
@@ -111,6 +113,8 @@ class QuestionOption(BaseModel):
     #: What picking it costs him: money, or what he has to do (« 0,15 $ », « tu te reconnectes », « rien »); None only on a
     #: question an older galaius asked (`OwnerQuestion.unclear` requires it of every new one).
     cost: _line(80) | None = None
+    #: The picture that stands for it, one of its question's `files` by its key: he presses the picture.
+    picture: str | None = Field(default=None, pattern=FILE_KEY, exclude_if=lambda value: value is None)
 
     @property
     def shown(self) -> Self:
@@ -162,7 +166,12 @@ class OwnerQuestion(BaseModel):
     subject: _line(120) | None = None
     question: _line(200)
     #: 2 to 4; none on a news item.
-    options: tuple[QuestionOption, ...] = Field(default=(), max_length=len(QUESTION_LETTERS))
+    options: tuple[QuestionOption, ...] = Field(default=(), max_length=WORDED_MAX)
+    #: Its answers past the fourth, each a picture like the first four. Apart, as `his_taste` is: a galaius of an earlier version reads a
+    #: record holding them all the same.
+    more_options: tuple[QuestionOption, ...] = Field(default=(), max_length=len(QUESTION_LETTERS) - WORDED_MAX, exclude_if=lambda value: not value)
+    #: It asks what he likes (a look, a name, a picture), which nobody else can say; its `criticality` is « public ».
+    his_taste: bool = Field(default=False, exclude_if=lambda value: not value)
     #: The option the agent would take, by index: marked on the card.
     recommended: int = Field(default=0, ge=0)
     criticality: Criticality | Literal["news"]
@@ -186,9 +195,19 @@ class OwnerQuestion(BaseModel):
             raise ValueError("a question has 2 to 4 options")
         if self.recommended >= len(self.options):
             raise ValueError(f"recommended names one of the {len(self.options)} options (0-based)")
-        if len({option.label.casefold() for option in self.options}) != len(self.options):
+        if len({option.label.casefold() for option in self.answers}) != len(self.answers):
             raise ValueError("each option has its own label")
+        pictures = [option.picture for option in self.answers if option.picture is not None]
+        if self.more_options and (len(self.options) < WORDED_MAX or len(pictures) < len(self.answers)):
+            raise ValueError(f"past {WORDED_MAX} options, each has its picture")
+        if len(set(pictures)) != len(pictures) or not set(pictures) <= {file.key for file in self.files}:
+            raise ValueError("each option's picture is its own, one of the question's files")
         return self
+
+    @property
+    def answers(self) -> tuple[QuestionOption, ...]:
+        """Every answer he can press, in order."""
+        return self.options + self.more_options
 
     def unclear(self) -> tuple[str, ...]:
         """Why he could not answer this question cold, from his phone, without the asker's context — what a NEW question is
@@ -200,14 +219,14 @@ class OwnerQuestion(BaseModel):
             problems.append("question: ask him ONE thing, ending with « ? »")
         if len(self.files) > NEWS_FILES_MAX:
             problems.append(f"files: {len(self.files)}, {NEWS_FILES_MAX} at most in one news")
-        for letter, option in zip(QUESTION_LETTERS, self.options):
+        for letter, option in zip(QUESTION_LETTERS, self.answers):
             if option.cost is None or not any(char.isalnum() for char in option.cost) or "?" in option.cost:
                 problems.append(f"option {letter} cost: what picking it costs him: money, or what he has to do, « rien » when nothing")
         if not self.news and (words := len(self.question.split())) > QUESTION_WORDS:
             problems.append(f"question: {words} words, {QUESTION_WORDS} at most: one short sentence")
         problems += [f"option {letter} consequence: {len(option.consequence)} characters, {EFFECT_MAX} at most: it stands under the answer, in one short line"
-                     for letter, option in zip(QUESTION_LETTERS, self.options) if len(option.consequence) > EFFECT_MAX]
-        said = " ".join([self.subject or "", self.question, self.reason, self.explanation or "", *(f"{option.label} {option.consequence} {option.cost or ''}" for option in self.options)])
+                     for letter, option in zip(QUESTION_LETTERS, self.answers) if len(option.consequence) > EFFECT_MAX]
+        said = " ".join([self.subject or "", self.question, self.reason, self.explanation or "", *(f"{option.label} {option.consequence} {option.cost or ''}" for option in self.answers)])
         if not self.news and (tried := next(filter(None, map(about_our_tests, self._parts)), None)):
             problems.append(f"{NOT_HIS} (« {tried} »)")
         languages = {language for part in self._parts if (language := spoken(part))}
@@ -225,26 +244,26 @@ class OwnerQuestion(BaseModel):
     @property
     def _parts(self) -> tuple[str, ...]:
         """Its texts as his card shows them, each read alone: an answer is its label and what it does."""
-        return (self.subject or "", self.question, *(f"{option.label}. {option.consequence}" for option in self.options), self.reason, self.explanation or "")
+        return (self.subject or "", self.question, *(f"{option.label}. {option.consequence}" for option in self.answers), self.reason, self.explanation or "")
 
     @property
     def _times_told(self) -> tuple[str, ...]:
         """The times its card would tell him (`times_told`), an answer's read with what the card is about."""
         subject = self.subject or ""
         parts = [(subject, ""), (self.question, subject), (self.reason, subject), (self.explanation or "", subject),
-                 *((f"{option.label}. {option.consequence}. {option.cost or ''}", f"{subject} {self.question}") for option in self.options)]
+                 *((f"{option.label}. {option.consequence}. {option.cost or ''}", f"{subject} {self.question}") for option in self.answers)]
         return tuple(dict.fromkeys(words for part, about in parts for words in times_told(part, about)))
 
     @computed_field
     @property
     def language(self) -> Literal["fr", "en"] | None:
         """The language it is written in (`spoken`), None when its words do not tell: every word its card adds is in it."""
-        return spoken(" ".join((self.question, self.subject or "", *(f"{option.label} {option.consequence}" for option in self.options))))
+        return spoken(" ".join((self.question, self.subject or "", *(f"{option.label} {option.consequence}" for option in self.answers))))
 
     @property
     def _about(self) -> frozenset[str]:
         """What it is about: its subject's, its question's and its answers' own words, folded (accents, endings)."""
-        said = " ".join((self.subject or "", self.question, *(option.label for option in self.options)))
+        said = " ".join((self.subject or "", self.question, *(option.label for option in self.answers)))
         plain = "".join(char for char in normalize("NFD", said.casefold()) if not combining(char))
         return frozenset(word[:5] for word in re.findall(r"[a-z0-9]{3,}", plain) if word not in _EMPTY)
 
@@ -264,7 +283,7 @@ class OwnerQuestion(BaseModel):
     @property
     def shown(self) -> Self:
         """It as every one of his screens shows it (`QuestionOption.shown`)."""
-        return self.model_copy(update={"options": tuple(option.shown for option in self.options)})
+        return self.model_copy(update={name: tuple(option.shown for option in getattr(self, name)) for name in ("options", "more_options")})
 
     @property
     def news(self) -> bool:
@@ -285,9 +304,9 @@ class OwnerQuestion(BaseModel):
         asked = f"[question {self.short}] « {self.question} » →"
         if answer.text is not None:
             return f"{asked} « {answer.text} »"
-        if answer.option is None or answer.option >= len(self.options):
-            raise ValueError(f"this question has {len(self.options)} options")
-        picked = self.options[answer.option]
+        if answer.option is None or answer.option >= len(self.answers):
+            raise ValueError(f"this question has {len(self.answers)} options")
+        picked = self.answers[answer.option]
         return f"{asked} {QUESTION_LETTERS[answer.option]} : {picked.label} ({picked.consequence})"
 
 

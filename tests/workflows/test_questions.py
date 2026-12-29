@@ -4,7 +4,7 @@ critical set, no internal id; his answer — an option or his own words, on ever
 import pytest
 from pydantic import ValidationError
 
-from galaius_core import OwnerQuestion, QuestionAnswer, QuestionVerdict
+from galaius_core import CRITICALITIES, NewsFile, OwnerQuestion, QuestionAnswer, QuestionOption, QuestionVerdict
 
 OPTIONS = ({"label": "Supprimer", "consequence": "la base repart vide", "cost": "tu te reconnectes"},
            {"label": "Garder", "consequence": "rien ne change", "cost": "rien"})
@@ -262,3 +262,38 @@ def test_a_news_told_at_length_is_held_to_the_same_words(explanation, refused):
     said = " ".join(news.unclear())
     assert not said if refused is None else refused in said
     assert news.brings_more(short) and not short.brings_more(news) and not news.brings_more(news) and "explanation" not in short.model_dump()
+
+
+#: Owner 2026-12-29: « s'il y a un choix à faire à partir d'une image, je dois manuellement écrire laquelle je préfère... ».
+PICTURES = tuple(NewsFile(key=f"{number:020x}.png", name=f"style {number}.png") for number in range(1, 7))
+SIX = tuple(QuestionOption(label=f"Style {number}", consequence="Il est dessiné ainsi", cost="rien", picture=file.key) for number, file in enumerate(PICTURES, 1))
+
+
+def _drawn(answers: tuple[QuestionOption, ...], files=PICTURES, **more) -> OwnerQuestion:
+    return OwnerQuestion(subject="Personnage du site", question="Quel personnage veux-tu ?", options=answers[:4], more_options=answers[4:], files=files,
+                         criticality="public", his_taste=True, reason="C'est ton image", **more)
+
+
+def test_each_of_six_pictures_is_an_answer_he_presses():
+    asked = _drawn(SIX)
+    assert asked.unclear() == () and len(asked.answers) == 6
+    assert "F : Style 6" in asked.answer_text(QuestionAnswer(option=5))
+    again = OwnerQuestion.model_validate_json(asked.model_dump_json())
+    assert again.answers == asked.answers and again.his_taste
+
+
+def test_an_earlier_version_reads_a_record_holding_six():
+    """What its fields took then: four options, no picture, an unknown key ignored."""
+    held = _drawn(SIX).model_dump(mode="json")
+    assert len(held["options"]) == 4 and held["criticality"] in CRITICALITIES and held["recommended"] < 4
+    assert not {"more_options", "his_taste"} & set(OwnerQuestion(subject="Base preprod", question="La supprimer ?", options=SIX[:2], files=PICTURES, criticality="prod", reason="x").model_dump())
+
+
+@pytest.mark.parametrize(("answers", "files", "why"), [
+    ((*SIX[:5], SIX[5].model_copy(update={"picture": None})), PICTURES, "each has its picture"),
+    (SIX[:2], PICTURES[1:], "one of the question's files"),
+    ((SIX[0], SIX[1].model_copy(update={"picture": SIX[0].picture})), PICTURES, "its own"),
+])
+def test_a_picture_that_is_not_there_is_refused(answers, files, why):
+    with pytest.raises(ValueError, match=why):
+        _drawn(answers, files)

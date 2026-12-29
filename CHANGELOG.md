@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `QuestionOption.picture`: an answer shown as one of its question's files, which the person presses. `OwnerQuestion.more_options` holds the fifth to
+  the eighth answer, each with a picture (`answers` reads them all), and `his_taste` marks a question of what the person prefers. A reader
+  that knows none of them still reads the question.
 - `Lent.lent_places` (`LentPlaces`): a start or a message on a lent computer names the folders and the level its owner lent
   (`PcFeature.LENT_PLACES`).
 - `MachineReason` `owner_only`: a step that runs on a machine as its owner was started by someone else. `RunInitiator.pressed_by` names who pressed
