@@ -4,7 +4,7 @@ critical set, no internal id; his answer — an option or his own words, on ever
 import pytest
 from pydantic import ValidationError
 
-from galaius_core import CRITICALITIES, NewsFile, OwnerQuestion, QuestionAnswer, QuestionOption, QuestionVerdict
+from galaius_core import CRITICALITIES, NewsFile, OwnerQuestion, QuestionAnswer, QuestionOption, QuestionVerdict, SettledQuestion
 
 OPTIONS = ({"label": "Supprimer", "consequence": "la base repart vide", "cost": "tu te reconnectes"},
            {"label": "Garder", "consequence": "rien ne change", "cost": "rien"})
@@ -297,3 +297,22 @@ def test_an_earlier_version_reads_a_record_holding_six():
 def test_a_picture_that_is_not_there_is_refused(answers, files, why):
     with pytest.raises(ValueError, match=why):
         _drawn(answers, files)
+
+
+@pytest.mark.parametrize(("settled", "kept"), [
+    pytest.param({"decided": 1}, True, id="its agent took the second answer"),
+    pytest.param({}, True, id="withdrawn, nothing decided"),
+    pytest.param({"decided": 2}, False, id="an answer the question does not have"),
+    pytest.param({"decided": 0, "answer": "[question x] A"}, False, id="decided beside his own answer"),
+])
+def test_a_settled_question_says_which_answer_its_agent_took_in_his_place(settled, kept):
+    """What an agent decides without him is a record it writes, never words read in its answer: his card says it, and lets him change it."""
+    question = {"question": "Quel personnage pour l'accueil ?", "criticality": "public", "reason": "ton goût",
+                "options": [{"label": "Le premier", "consequence": "il accueille"}, {"label": "Le deuxième", "consequence": "il accueille"}]}
+    if not kept:
+        with pytest.raises(ValidationError):
+            SettledQuestion.model_validate({"question": question, **settled})
+        return
+    read = SettledQuestion.model_validate({"question": question, **settled})
+    assert read.decided == settled.get("decided") and ("decided" in read.model_dump(mode="json")) is ("decided" in settled)
+    assert SettledQuestion.model_validate(read.model_dump(mode="json")) == read

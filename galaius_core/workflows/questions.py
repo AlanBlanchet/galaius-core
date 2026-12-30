@@ -319,6 +319,16 @@ class SettledQuestion(BaseModel):
     at: float = Field(default_factory=time)
     #: His answer as its run read it (`OwnerQuestion.answer_text`); None: withdrawn, he answered nothing.
     answer: str | None = None
+    #: The option its agent took in his place, by its place in `question.answers`, written by the agent itself when it closed
+    #: its question that way: what his card then says was decided, and what « change » lets him answer otherwise. None: he
+    #: answered, or it was withdrawn with nothing decided. Never beside `answer`.
+    decided: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _decided_of_its_question(self) -> Self:
+        if self.decided is not None and (self.answer is not None or self.decided >= len(self.question.answers)):
+            raise ValueError("decided names one answer of the question, and only where he gave none")
+        return self
 
 
 class QuestionRead(WireRequest):

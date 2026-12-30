@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `SettledQuestion.decided`: the answer an agent took in the person's place when it closed its own question, by its place among the question's
+  answers; left out when none was. A reader that does not know it reads the question as withdrawn.
 - `QuestionOption.picture`: an answer shown as one of its question's files, which the person presses. `OwnerQuestion.more_options` holds the fifth to
   the eighth answer, each with a picture (`answers` reads them all), and `his_taste` marks a question of what the person prefers. A reader
   that knows none of them still reads the question.
