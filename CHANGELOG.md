@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `RunResult`, `ResultFile`: what an agent hands over as its last act, a summary for the person (`unclear` refuses what he could not read)
+  and its files, each under a name for him.
+- `OwnerQuestion.kind`: what a card asks of him, `shown`, `one`, `several` or `approve`; left out on a question that does not say. A new
+  question showing pictures says it, and each of its pictures answers or is the one thing to approve. `QuestionAnswer` takes `options` (the
+  several he keeps), `none` (none of them) and `text` beside any pick; its two earlier shapes read as before.
 - `SettledQuestion.decided`: the answer an agent took in the person's place when it closed its own question, by its place among the question's
   answers; left out when none was. A reader that does not know it reads the question as withdrawn.
 - `QuestionOption.picture`: an answer shown as one of its question's files, which the person presses. `OwnerQuestion.more_options` holds the fifth to

@@ -13,6 +13,7 @@ just manually type or speak »): no question refuses them. A question names what
 (owner 2026-11-12: « You must make your questions more concret if you want something from me »)."""
 
 import re
+from collections.abc import Iterable
 from typing import Annotated, Literal, Self, get_args
 from secrets import token_hex
 from time import time
@@ -33,6 +34,14 @@ CRITICALITIES: tuple[Criticality, ...] = get_args(Criticality)
 #: … only the important things … I would reply whenever I want »): it travels as a card with no options, his own words its only
 #: answer, rung, pushed and sent to his chats like a question.
 NEWS = "news"
+#: What his card asks of him, said by its agent and never guessed (owner 2026-12-30: « peut-être qu'il attend pas uniquement une réponse
+#: où il a […] il veut juste me montrer »): `shown`: only to look at (a news); `one`: he picks one answer; `several`: he keeps those he wants;
+#: `approve`: one thing he accepts or has changed.
+QuestionKind = Literal["shown", "one", "several", "approve"]
+#: The two answers of an `approve`, in order, and what the second does: said in the card's language, never by its agent.
+APPROVE_WORDS: dict[str, tuple[str, str, str]] = {"fr": ("Ça me va", "À changer", "tu dis ce qui doit changer"), "en": ("Looks good", "Change it", "you say what to change")}
+#: « None of these pictures », as the asking agent reads it.
+_NONE_FITS = {"fr": "aucune ne va", "en": "none of them fits"}
 #: Questions one run may leave open at once: a fourth is refused until he answers one.
 OPEN_MAX = 3
 #: Characters of a news told at length, at most: one page he reads in a sitting.
@@ -46,14 +55,14 @@ WORDED_MAX = 4
 #: An internal id (a run, commit or question id): it names nothing he knows, so no new question carries one. A hex word of 8+
 #: mixing digits and letters (never a colour after « # », nor an amount and its unit like « 15000fcfa »), or any id-shaped
 #: word after the noun naming it (« commit 9530592 »).
-_INTERNAL_ID = re.compile(r"(?<![#\w])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])(?![0-9]+[a-f]+\b)[0-9a-f]{8,}\b"
+INTERNAL_ID = re.compile(r"(?<![#\w])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])(?![0-9]+[a-f]+\b)[0-9a-f]{8,}\b"
                           r"|\b(?:run|commit|sha|question|card|carte)\s+[0-9a-f]{6,}\b", re.IGNORECASE)
 #: How agents name each other, never words he chose: a role slug (« backend-engineer »), « community agent », « sub-agent »,
 #: « agent's », « coordinator ».
-_AGENT_TALK = re.compile(r"\b[a-z]+-(?:engineer|critic|tester|analy[sz]er|manager|strategist|researcher|scientist|modeler|auditor|"
+AGENT_TALK = re.compile(r"\b[a-z]+-(?:engineer|critic|tester|analy[sz]er|manager|strategist|researcher|scientist|modeler|auditor|"
                          r"optimizer|synthesizer|reviewer)\b|\bcommunity agents?\b|\bsub-?agents?\b|\bsous-agents?\b|\bagent's\b|"
                          r"\bcoordinat(?:or|eur)\b", re.IGNORECASE)
-_LINK = re.compile(r"https?://[^\s»)]+")
+LINK = re.compile(r"https?://[^\s»)]+")
 #: A cost that says there is none, in the words agents write it.
 _NO_COST = re.compile(r"\s*(?:rien|aucune?|nothing|none|no cost|free|gratuit|sans frais|n/?a|0)\b(?:\s+(?:cost|coût|frais))?[\s.,€$]*$", re.IGNORECASE)
 #: Words of one question, at most: past it he reads it twice.
@@ -84,7 +93,7 @@ _ANSWERS = UUID("6f1c2a52-3b0e-4f43-9b39-6a9f1f7d2c11")
 
 def spoken(text: str) -> Literal["fr", "en"] | None:
     """The language `text` is written in, French or English; None when its words do not tell (a name, a number, « OK »)."""
-    words = re.findall(r"[a-zà-ÿ]+(?:['’][a-zà-ÿ]+)?", _LINK.sub(" ", re.sub(r"«[^»]*»|“[^”]*”", " ", text)).casefold())
+    words = re.findall(r"[a-zà-ÿ]+(?:['’][a-zà-ÿ]+)?", LINK.sub(" ", re.sub(r"«[^»]*»|“[^”]*”", " ", text)).casefold())
     french = sum(word.replace("’", "'") in _FRENCH or re.match(r"(?:l|d|j|qu|n|s|c|m|t)['’]", word) is not None for word in words) + len(re.findall(r"[éèêàùçœîôû]", " ".join(words)))
     english = sum(word in _ENGLISH for word in words)
     return None if french == english else "fr" if french > english else "en"
@@ -123,23 +132,35 @@ class QuestionOption(BaseModel):
 
 
 class QuestionAnswer(WireRequest):
-    """What he tapped: an option by its index, or his own words (« Autre », on every card) — exactly one."""
+    """What he answered: one option by its index, the several he keeps, or none of them; his own words beside any of these, or alone
+    (« Autre », on every card)."""
 
     option: int | None = Field(default=None, ge=0, lt=len(QUESTION_LETTERS))
+    #: Those he keeps, of a `several` question.
+    options: tuple[Annotated[int, Field(ge=0, lt=len(QUESTION_LETTERS))], ...] = Field(default=(), max_length=len(QUESTION_LETTERS))
+    #: None of the pictures he was shown.
+    none: bool = False
     #: His own words, as typed or spoken: line breaks kept (the card's box takes Shift+Enter), whole at any length (owner
     #: « Aucune limite de caractères sur ce que j'écris »).
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
 
     @model_validator(mode="after")
     def _one(self) -> Self:
-        if (self.option is None) == (self.text is None):
-            raise ValueError("an answer is one option or his own words")
+        picks = (self.option is not None) + bool(self.options) + self.none
+        if picks > 1 or (not picks and self.text is None):
+            raise ValueError("an answer is one option, the several he keeps, none of them, or his own words")
+        if len(set(self.options)) != len(self.options):
+            raise ValueError("each option he keeps is named once")
         return self
 
 
 #: Why a question is refused when it is not his to answer, and what its agent does instead.
 NOT_HIS = ("not his to answer: our own tests, guards, copies, checks and tools are yours. Check on a copy, never in his files or accounts, decide, "
            "and say the result in one line; ask only for what he gains or loses")
+
+
+#: The endings of the files a card draws as a picture.
+_PICTURES = frozenset(("png", "jpg", "jpeg", "gif", "webp", "avif", "svg"))
 
 
 class NewsFile(BaseModel):
@@ -150,6 +171,11 @@ class NewsFile(BaseModel):
     key: str = Field(pattern=FILE_KEY)
     name: str = Field(min_length=1, max_length=200)
     size: int | None = Field(default=None, ge=0)
+
+    @property
+    def is_picture(self) -> bool:
+        """Whether his card draws it as a picture."""
+        return self.key.rpartition(".")[2] in _PICTURES
 
 
 class OwnerQuestion(BaseModel):
@@ -175,6 +201,8 @@ class OwnerQuestion(BaseModel):
     #: The option the agent would take, by index: marked on the card.
     recommended: int = Field(default=0, ge=0)
     criticality: Criticality | Literal["news"]
+    #: What it asks of him; None: asked by an older galaius, which did not say.
+    kind: QuestionKind | None = Field(default=None, exclude_if=lambda value: value is None)
     #: A news item's link to open (https), if any.
     link: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=r"^https://\S+$")] | None = None
     #: A news item told at length, line breaks kept: what it is about, what it changes for him, what he has to do. Read on its page; his
@@ -215,10 +243,11 @@ class OwnerQuestion(BaseModel):
         problems = []
         if self.subject is None or len(self.subject.split()) < 2:
             problems.append("subject: name the thing it acts on as he knows it, in a few words (« base preprod du serveur galaius »)")
-        if not self.news and (_LINK.sub("", self.question).count("?") != 1 or not self.question.endswith("?")):
+        if not self.news and (LINK.sub("", self.question).count("?") != 1 or not self.question.endswith("?")):
             problems.append("question: ask him ONE thing, ending with « ? »")
         if len(self.files) > NEWS_FILES_MAX:
             problems.append(f"files: {len(self.files)}, {NEWS_FILES_MAX} at most in one news")
+        problems += self._unclear_kind()
         for letter, option in zip(QUESTION_LETTERS, self.answers):
             if option.cost is None or not any(char.isalnum() for char in option.cost) or "?" in option.cost:
                 problems.append(f"option {letter} cost: what picking it costs him: money, or what he has to do, « rien » when nothing")
@@ -232,14 +261,35 @@ class OwnerQuestion(BaseModel):
         languages = {language for part in self._parts if (language := spoken(part))}
         if len(languages) > 1:
             problems.append("two languages on one card: write it whole in the one he writes to you")
-        if found := _INTERNAL_ID.search(said):
+        if found := INTERNAL_ID.search(said):
             problems.append(f"« {found.group()} » is an internal id he does not know: name the thing itself (its file, screen, server or account)")
-        if found := _AGENT_TALK.search(said):
+        if found := AGENT_TALK.search(said):
             problems.append(f"« {found.group()} » is how agents name each other: say what it does for him, in his words")
         if told := self._times_told:
             problems.append(f"{', '.join(f'« {words} »' for words in told)}: no time estimate, day nor hour on a card. Say what is done, what is not, what he has to "
                             "do; the hour of his own meeting, opening hours, expiry or bill passes")
         return tuple(problems)
+
+    def _unclear_kind(self) -> list[str]:
+        """Why he could not tell whether a picture on this card answers or is only shown."""
+        drawn = [option.picture is not None for option in self.answers]
+        if self.news:
+            return [] if self.kind in (None, "shown") else ["kind: a news is only shown"]
+        if self.kind == "shown":
+            return ["kind: a question asks something; what he only looks at is told (tell_owner)"]
+        if self.kind == "approve":
+            return [f"files: {len(self.files)}, an approval shows exactly one: the thing he accepts or has changed (several to accept together: one board or one PDF of them)"] \
+                if len(self.files) != 1 or any(drawn) else []
+        if self.kind == "several" and not all(drawn):
+            return ["options: to keep several, each is its own picture"]
+        if any(drawn) and not all(drawn):
+            return ["options: some have a picture and some do not: give each its own (« none of them » is always on the card, never an option)"]
+        if any(file.is_picture for file in self.files):
+            if self.kind is None:
+                return ["kind: it shows pictures: say what he does with them, « one » (he picks one), « several » (he keeps those he wants) or « approve » (he accepts one thing or has it changed)"]
+            if not any(drawn):
+                return ["options: it shows pictures and no answer is one of them, he cannot tell what a press on them does: give each option its own `picture`, or « approve » with one file"]
+        return []
 
     @property
     def _parts(self) -> tuple[str, ...]:
@@ -299,15 +349,31 @@ class OwnerQuestion(BaseModel):
         return str(uuid5(_ANSWERS, self.id))
 
     def answer_text(self, answer: QuestionAnswer) -> str:
-        """His answer as the run reads it: which question, then the option he picked or his own words. Raises ValueError
-        for an option the question does not have."""
-        asked = f"[question {self.short}] « {self.question} » →"
-        if answer.text is not None:
-            return f"{asked} « {answer.text} »"
-        if answer.option is None or answer.option >= len(self.answers):
+        """His answer as the run reads it: which question, then what he picked (« B : label (effect) », several joined by « + ») and his
+        own words. Raises ValueError for an answer the question does not take."""
+        asked, words = f"[question {self.short}] « {self.question} » →", [f"« {answer.text} »"] if answer.text is not None else []
+        if answer.none:
+            if not any(option.picture for option in self.answers):
+                raise ValueError("this question shows no picture to refuse")
+            return f"{asked} {', '.join((_NONE_FITS[self.language or 'fr'], *words))}"
+        if answer.options and self.kind != "several":
+            raise ValueError("this question takes one answer")
+        kept = answer.options or (() if answer.option is None else (answer.option,))
+        if any(at >= len(self.answers) for at in kept):
             raise ValueError(f"this question has {len(self.answers)} options")
-        picked = self.answers[answer.option]
-        return f"{asked} {QUESTION_LETTERS[answer.option]} : {picked.label} ({picked.consequence})"
+        said = self._named(sorted(kept))
+        return f"{asked} {', '.join(([said] if said else []) + words)}"
+
+    def _named(self, kept: Iterable[int]) -> str:
+        """The answers at `kept` as the run reads them."""
+        return " + ".join(f"{QUESTION_LETTERS[at]} : {self.answers[at].label} ({self.answers[at].consequence})" for at in kept)
+
+    def picked_by(self, answer: str | None) -> bool:
+        """Whether `answer` (`answer_text`) picks among its answers and says no more, so the question is over: he neither refused them
+        all, nor asked for a change, nor added words."""
+        said = (answer or "").partition(f"« {self.question} » → ")[2]
+        kept = [at for at in range(len(self.answers)) if self._named([at]) in said]
+        return bool(kept) and said == self._named(kept) and not (self.kind == "approve" and kept != [0])
 
 
 class SettledQuestion(BaseModel):

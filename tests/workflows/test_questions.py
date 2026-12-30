@@ -275,7 +275,7 @@ def _drawn(answers: tuple[QuestionOption, ...], files=PICTURES, **more) -> Owner
 
 
 def test_each_of_six_pictures_is_an_answer_he_presses():
-    asked = _drawn(SIX)
+    asked = _drawn(SIX, kind="one")
     assert asked.unclear() == () and len(asked.answers) == 6
     assert "F : Style 6" in asked.answer_text(QuestionAnswer(option=5))
     again = OwnerQuestion.model_validate_json(asked.model_dump_json())
@@ -316,3 +316,70 @@ def test_a_settled_question_says_which_answer_its_agent_took_in_his_place(settle
     read = SettledQuestion.model_validate({"question": question, **settled})
     assert read.decided == settled.get("decided") and ("decided" in read.model_dump(mode="json")) is ("decided" in settled)
     assert SettledQuestion.model_validate(read.model_dump(mode="json")) == read
+
+
+APPROVAL = {"question": "On garde ce dessin ?", "options": ({"label": "Ça me va", "consequence": "il part sur le site", "cost": "rien"},
+                                                           {"label": "À changer", "consequence": "tu dis ce qui doit changer", "cost": "rien"})}
+
+
+def _kind(kind, answers=SIX[:2], files=PICTURES[:2], **more) -> OwnerQuestion:
+    return _question(**{"subject": "personnage du site", "question": "Quel personnage veux-tu ?", "recommended": 0, "options": answers, "files": files, "kind": kind, **more})
+
+
+PLAIN = tuple(option.model_copy(update={"picture": None}) for option in SIX[:2])
+
+
+@pytest.mark.parametrize(("asked", "refused"), [
+    pytest.param(_kind("one"), None, id="one of two pictures"),
+    pytest.param(_kind("one", files=PICTURES), None, id="a picture beside only opens large"),
+    pytest.param(_kind("several"), None, id="several"),
+    pytest.param(_kind("approve", files=PICTURES[:1], **APPROVAL), None, id="approve one"),
+    pytest.param(_kind("one", PLAIN, ()), None, id="words alone"),
+    pytest.param(_kind(None, PLAIN, ()), None, id="words alone, no kind said"),
+    pytest.param(_kind(None), "kind:", id="pictures and no kind"),
+    pytest.param(_kind("one", PLAIN), "no answer is one of them", id="pictures tied to no answer"),
+    pytest.param(_kind("one", (SIX[0], PLAIN[1])), "some do not", id="one answer without its picture"),
+    pytest.param(_kind("several", PLAIN, ()), "each is its own picture", id="several words"),
+    pytest.param(_kind("approve", files=PICTURES[:2], **APPROVAL), "exactly one", id="approve two"),
+    pytest.param(_kind("shown"), "tell_owner", id="a question that asks nothing"),
+])
+def test_a_card_says_what_its_pictures_ask_of_him(asked, refused):
+    said = " ".join(asked.unclear())
+    assert (said == "") if refused is None else (refused in said)
+    assert OwnerQuestion.model_validate_json(asked.model_dump_json()).kind == asked.kind, "a record is read whatever it says"
+
+
+@pytest.mark.parametrize(("kind", "answer", "reads", "over"), [
+    pytest.param("one", {"option": 1}, "B : Style 2 (Il est dessiné ainsi)", True, id="one"),
+    pytest.param("one", {"option": 1, "text": "mais en bleu"}, "B : Style 2 (Il est dessiné ainsi), « mais en bleu »", False, id="this one, but change it"),
+    pytest.param("several", {"options": [1, 0]}, "A : Style 1 (Il est dessiné ainsi) + B : Style 2 (Il est dessiné ainsi)", True, id="several"),
+    pytest.param("several", {"options": [1], "text": "et un autre"}, "B : Style 2 (Il est dessiné ainsi), « et un autre »", False, id="several and his words"),
+    pytest.param("several", {"option": 0}, "A : Style 1 (Il est dessiné ainsi)", True, id="one letter typed for several"),
+    pytest.param("one", {"none": True}, "aucune ne va", False, id="none"),
+    pytest.param("one", {"none": True, "text": "plus rond"}, "aucune ne va, « plus rond »", False, id="none and his words"),
+    pytest.param("one", {"text": "plus tard"}, "« plus tard »", False, id="his words"),
+    pytest.param(None, {"option": 0}, "A : Style 1 (Il est dessiné ainsi)", True, id="an older question"),
+])
+def test_each_answer_reads_as_what_he_pressed_and_wrote(kind, answer, reads, over):
+    asked = _kind(kind)
+    said = asked.answer_text(QuestionAnswer.model_validate(answer))
+    assert said == f"[question {asked.short}] « {asked.question} » → {reads}" and asked.picked_by(said) is over
+
+
+def test_an_approval_asked_to_be_changed_is_not_over():
+    asked = _kind("approve", files=PICTURES[:1], **APPROVAL)
+    assert asked.picked_by(asked.answer_text(QuestionAnswer(option=0))) and not asked.picked_by(asked.answer_text(QuestionAnswer(option=1)))
+
+
+@pytest.mark.parametrize(("asked", "answer"), [
+    (_kind("one"), {"options": [0, 1]}), (_kind(None), {"options": [0]}), (_kind("several"), {"options": [0, 5]}), (_kind("one", PLAIN, ()), {"none": True}),
+])
+def test_an_answer_the_question_does_not_take_is_refused(asked, answer):
+    with pytest.raises(ValueError):
+        asked.answer_text(QuestionAnswer.model_validate(answer))
+
+
+@pytest.mark.parametrize("answer", [{}, {"option": 0, "options": [1]}, {"option": 0, "none": True}, {"options": [1, 1]}, {"options": [8]}, {"none": True, "options": [0]}, {"text": " "}])
+def test_an_answer_that_is_no_one_thing_is_refused(answer):
+    with pytest.raises(ValidationError):
+        QuestionAnswer.model_validate(answer)
